@@ -26,6 +26,7 @@ LOCAL_NAME = "profile.local.toml"
 LOCAL_ENV = "AW_PROFILE_LOCAL"
 # 개인이 바꿔도 다른 사람의 결과 · 팀 정책에 닿지 않는 키만 연다.
 LOCAL_SECTIONS = ("models", "efforts", "paths", "limits", "orchestrator", "runtime", "time", "gates")
+SESSION_LAYERS = ("design", "plan", "runner", "supervisor", "record")
 
 DEFAULTS: dict = {
     "version": 1,
@@ -242,10 +243,10 @@ def expand_paths(prof: dict, *, slug: str = "_") -> dict:
 
 
 def model_for(prof: dict, tier: str, runtime: str) -> str | None:
-    """역할 등급(deep · standard) → 런타임별 모델 이름. 정하지 않았으면 None(런타임 기본값)."""
+    """역할 등급 또는 세션 계층 → 런타임별 모델 이름. 정하지 않았으면 None."""
     return prof.get("models", {}).get(tier, {}).get(runtime)
 
 
 def effort_for(prof: dict, role: str, runtime: str) -> str | None:
-    """역할 이름 → 런타임별 노력 수준. 정하지 않았으면 None(런타임 기본값 · 띄운 세션을 따른다)."""
+    """역할 이름 또는 세션 계층 → 런타임별 노력 수준. 정하지 않았으면 None."""
     return prof.get("efforts", {}).get(role, {}).get(runtime)

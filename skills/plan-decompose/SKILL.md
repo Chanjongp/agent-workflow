@@ -25,6 +25,7 @@ description: 계획 층(L2). 사람이 승인한 spec/v1 명세 중 단계가 �
 
 - `SPEC-NNNN` 또는 지식 저장소 안 명세 경로. ID 만 받으면 `paths.specs_dir` 에서 찾는다.
 - profile 키: `tracker.hierarchy`(작업 항목 계층, 기본 `feature` · `task`) · `tracker.kind` · `paths.specs_dir`.
+- 계획 모델과 effort 를 적용할 새 세션은 [계층별 세션 열기](../../docs/cli.md#계층별-세션-열기)의 `--layer plan` 으로 시작한다.
 
 ## 절차
 

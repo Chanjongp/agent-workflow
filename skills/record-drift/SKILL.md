@@ -35,6 +35,7 @@ description: 기록 층(L5) drift 판정. 명세(spec/v1) · 결정 기록(ADR) 
 
 - 모드와 대상(`SPEC-NNNN` · `ADR-NNNN` · `CIR-NNNN` · 전달물 ID).
 - profile 키: `vcs.remote` · `vcs.base_branch` · `paths.work_dir` · `paths.state_dir` · `paths.specs_dir` · `paths.adr_dir` · `paths.cir_dir` · `tracker.kind` · `time.zone`.
+- 기록 모델과 effort 를 적용할 새 세션은 [계층별 세션 열기](../../docs/cli.md#계층별-세션-열기)의 `--layer record` 로 시작한다.
 
 ## 절차
 
@@ -45,7 +46,7 @@ description: 기록 층(L5) drift 판정. 명세(spec/v1) · 결정 기록(ADR) 
 5. 대상이 0건이면 판정을 건너뛴다. 주기 모드는 상태 파일만 저장한다. 원장 월간이면 정체 출구로 간다.
 6. 명세면 대조 표(항목 · 상태 · 단계 · 전달물 · 전달물 상태 · base · head SHA)를 만든다([references/selection.md](references/selection.md#명세의-대조-표)).
 7. 읽기 전용 코드 사본을 만든다. 병합분 하나, 열린 전달물마다 하나다. 메인 체크아웃 작업 트리는 낡았을 수 있어 읽지 않는다. 사본을 못 만들면 판정을 건너뛰고 대조 표 · 기계 대조만 보고하며, 상태 파일을 저장하지 않는다.
-8. 대조 역할 하나를 새 컨텍스트로 띄운다(runtime/v1 `headless_run`). 결과는 점검 폴더의 파일로 받는다. 근거: 판정 세션의 컨텍스트를 아낀다. 지시 꼴은 [references/verdicts.md](references/verdicts.md#대조-역할).
+8. 대조 역할 하나를 새 컨텍스트로 띄운다(runtime/v1 `headless_run`). `aw profile show --json` 에서 이 런타임의 `models.record` · `efforts.record` 값을 읽어 있으면 `model` · `effort` 로 넘긴다. 결과는 점검 폴더의 파일로 받는다. 지시 꼴은 [references/verdicts.md](references/verdicts.md#대조-역할).
 9. 대조 역할의 결과를 그대로 믿지 않는다. 나쁜 판정 후보(`ledger-behind` · `code-drift` · `retire`)는 근거를 한 곳 이상 직접 열어 확인한 뒤 보인다.
 10. 결과 표를 먼저 사람에게 보이고 `<점검 폴더>/drift-<YYYY-MM-DD>.md` 에 쓴다(ledger/v1 drift 결과 표). `aw validate ledger <파일>` 로 검사한다.
 11. 문서마다 `aw drift verdict <결정별 판정…>` 로 문서 판정 하나와 `RECORD=auto|choose` 를 얻는다.

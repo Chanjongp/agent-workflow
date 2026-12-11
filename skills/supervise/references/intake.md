@@ -12,7 +12,7 @@
 | 2 | 작업 폴더 | 이 세션의 작업 폴더가 저장소의 메인 체크아웃이고 `paths.worktree_root` 안이 아닌가 | 멈추고 메인 체크아웃에서 다시 부르라고 알린다 |
 | 3 | 백엔드 응답 | `aw run list --open` | 종료 코드 1 이면 멈추고 출력을 그대로 보인다 |
 | 4 | 역할 정의 · 스킬 | 러너가 띄울 역할 정의가 설치됐는가(runtime/v1 `install_guard`, `aw agents gen` 의 `ROLE_FILES`). `run-item` 과 단계 스킬 폴더가 있는가 | 빠진 것을 보이고 멈춘다 |
-| 5 | 모델 | runtime/v1 `model_for` 로 정한 감독 모델 · effort 와 이 세션의 모델(`aw context-usage --target self` 의 `MODEL`)을 비교한다 | 바꾸는 법을 한 번 알린다. 사람이 그대로 하라고 하면 진행한다 |
+| 5 | 모델 | `aw profile show --json` 의 `models.supervisor` · `efforts.supervisor` 에서 이 런타임에 설정한 값을 세션에 표시된 값과 비교한다. 모델은 `aw context-usage --target self` 의 `MODEL` 에서도 확인할 수 있다 | [계층별 세션 열기](../../../docs/cli.md#계층별-세션-열기)의 `--layer supervisor` 를 안내한다. 사람이 그대로 하라고 하면 진행한다 |
 | 6 | 슬롯 줄 | `aw slots` | 보이기만 한다 |
 
 - 메인 체크아웃에서는 읽기만 한다. 감독은 작업 공간을 `paths.worktree_root` 아래에 만들고, 러너는 그 작업 공간에서 뜬다.

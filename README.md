@@ -121,6 +121,8 @@ python3.13 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" p
 
 그다음 대상 프로젝트에서 Claude Code 를 열고 `supervise` 스킬로 요청을 넘긴다. 작업 항목 하나만 돌릴 때는 `run-item` 스킬을 쓴다.
 
+처음 연결할 때는 `setup-project` 에서 계층별 모델과 effort 를 고를 수 있다. 이미 연결했다면 `setup-project models` 로 바꾼다. `runtime.targets = ["claude-code", "codex"]` 는 두 런타임에 스킬을 연결한다. Orca의 자동 워커는 첫 런타임을 쓰고, 별도로 여는 세션은 `--runtime` 으로 선택할 수 있다. 단계 역할 생성과 호출은 Claude Code 경로가 구현돼 있다. [계층별 세션 열기](docs/cli.md#계층별-세션-열기).
+
 ## 확인
 
 ```sh

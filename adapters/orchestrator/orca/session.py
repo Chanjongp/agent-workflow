@@ -175,9 +175,13 @@ def launch_session(workspace: str, prompt_file: str, receipt: str, *, surface: s
     """새 세션을 orca 탭으로 띄운다. interactive → 채팅 탭, background → 터미널 탭, manual → 사람이 띄울 명령."""
     if surface not in ("interactive", "background", "manual"):
         raise ValueError(f"모르는 surface {surface}")
-    agent = AGENT_FOR_RUNTIME.get(runtime, runtime)
     receipt_path = Path(receipt)
     old = _read_json(receipt_path)
+    if retry_op and old.get("operation_id") == retry_op:
+        runtime = old.get("runtime") or runtime
+        model = old.get("model", model)
+        effort = old.get("effort", effort)
+    agent = AGENT_FOR_RUNTIME.get(runtime, runtime)
     if op_key and old.get("op_key") == op_key and not retry_op:
         if old.get("new_session"):
             return {"LAUNCHED": "already", "NEW_SESSION": old["new_session"],
@@ -197,27 +201,28 @@ def launch_session(workspace: str, prompt_file: str, receipt: str, *, surface: s
               "workspace": str(workspace), "prompt": str(prompt_file), "prompt_outcome": "unknown",
               "op_key": op_key or "", "generation_at_launch": generation if generation not in (None, "") else "",
               "model": model or "", "effort": effort or "", "launched_at": _now_iso(),
-              "orchestrator": "orca", "orca_kind": "", "operation_id": old.get("operation_id", "") if retry_op else ""}
+              "orchestrator": "orca", "orca_kind": "", "runtime": runtime,
+              "operation_id": old.get("operation_id", "") if retry_op else ""}
     if retry_op and old and old.get("operation_id") in ("", None, retry_op):
         # 다시 보내기는 같은 띄우기다. 띄우기 전 세대 · 시각을 바꾸면 넘겨받음 확인이 기준을 잃는다
         for key in ("generation_at_launch", "launched_at", "from_session"):
             if old.get(key) not in (None, ""):
                 record[key] = old[key]
     prompt_text = Path(prompt_file).read_text(encoding="utf-8")
+    warns: list[str] = []
+    if effort and not model:
+        warns.append("effort-needs-model: orca 는 --model 없이 --effort 를 받지 않아 effort 를 넘기지 않았다")
     if surface == "manual":
         cmd = build_launch_cmd("<프롬프트>", workspace=workspace, agent=agent, surface="chat", model=model,
                                effort=effort)
         _write_json(receipt_path, record)
         return {"LAUNCHED": "no", "SURFACE": "manual", "NEW_SESSION_NAME": session_name,
-                "PROMPT_OUTCOME": "unknown", "RECEIPT": str(receipt_path),
+                "PROMPT_OUTCOME": "unknown", "RECEIPT": str(receipt_path), "WARN": warns,
                 "MANUAL": shlex.join([*_cli(env), *cmd[:-1]]).replace(shlex.quote("<프롬프트>"),
                                                                      f"\"$(cat {shlex.quote(str(prompt_file))})\"")}
     orca_surface = SURFACE_TO_ORCA[surface]
     cmd = build_launch_cmd(prompt_text, workspace=workspace, agent=agent, surface=orca_surface, model=model,
                            effort=effort, retry_op=retry_op)
-    warns: list[str] = []
-    if effort and not model:
-        warns.append("effort-needs-model: orca 는 --model 없이 --effort 를 받지 않아 effort 를 넘기지 않았다")
     if dry_run:
         shown = [*_cli(env), *cmd]
         shown[shown.index("--prompt") + 1] = "<프롬프트>"

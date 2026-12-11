@@ -63,7 +63,7 @@ zone = "Asia/Seoul"
 | `tracker.items_dir` | 없음 | 어댑터(local) | local 트래커가 항목 파일을 두는 폴더. 비우면 어댑터가 `state_dir` 아래에 정한다 |
 | `tracker.repo` | 없음 | 어댑터(github) | 원격 트래커의 저장소 식별자 |
 | `orchestrator.kind` | `inline` | L4 · 어댑터 | `inline` · `orca` |
-| `runtime.targets` | `["claude-code"]` | 설치 · L3 | `claude-code` · `codex` |
+| `runtime.targets` | `["claude-code"]` | 설치 · 세션 · L3 | 설치 대상 `claude-code` · `codex`. 자동 세션과 Orca 워커의 기본 런타임은 첫 값 |
 | `stages.list` | `["analyze", "implement", "ship", "verify"]` | L3 | 러너가 띄울 역할과 순서 |
 | `delivery.kind` | `pr` | ship · L4 | `pr` · `patch` · `push` |
 | `delivery.ci_wait` | `snapshot` | ship | `snapshot`: 전달물을 만든 때의 CI 상태만 보고하고 끝낸다. `watch`: CI 가 끝날 때까지 기다린다. 기다리면 역할 세션이 오래 묶이고 컨텍스트를 쓰므로 기본은 `snapshot` 이다. 러너가 나중에 다시 본다 |
@@ -88,6 +88,7 @@ zone = "Asia/Seoul"
 | `security.escalation` | `""` | L4 | `escalate` 판정 때 사람에게 보이는 안내. 개인정보를 쓰지 않는다 |
 | `models.deep` · `models.standard` | `{}` | 런타임 어댑터 | 역할 등급 → 런타임별 모델 이름. 비우면 런타임 기본값 |
 | `efforts.<역할>` | `{}` | 런타임 어댑터 | 역할 이름(`analyze` · `implement` · `review` · `ship` · `verify`) → 런타임별 노력 수준. 같은 등급 안에서도 역할마다 다르게 둘 수 있게 등급이 아니라 역할로 정한다. 비우면 역할을 띄운 세션의 노력 수준을 따른다 |
+| `models.<계층>` · `efforts.<계층>` | `{}` | 세션 · Orca 워커 | `design`(L1) · `plan`(L2) · `runner`(L3) · `supervisor`(L4) · `record`(L5) → 런타임별 모델 이름과 노력 수준. 비운 값은 런타임에 맡긴다 |
 | `limits.judgment_slots` | `5` | L4 | 사람이 한 번에 맥락을 유지할 수 있는 판단 수에 맞춘다 |
 | `limits.handoff_context_pct` | `40` | X(인계) | 컨텍스트가 길어지면 지시를 놓치는 일이 늘어난다. 5~95 |
 | `limits.subagent_handoff_tokens` | `200000` | L3a(인계) | 역할의 사용량은 호출 수 × 컨텍스트 크기로 는다 |
@@ -156,7 +157,6 @@ inventory 에서 나왔지만 v1 에 넣지 않은 키다. 넣지 않은 이유�
 | `tracker.hierarchy_scope` · `tracker.hierarchy_enforce` · `tracker.kinds` · `tracker.domains` · `tracker.out_of_hierarchy` · `tracker.labels_forbidden` · `tracker.approver_labels` · `tracker.ticket_pattern` · `tracker.default_assignee` · `tracker.status_board.*` · `tracker.in_progress_label` | 트래커 계층 · 라벨 · 보드 규칙 | 원격 트래커 어댑터마다 다르다. `tracker/v1` 어댑터 설정으로 둔다 |
 | `work_item.diagram_tool` · `work_item.wireframe_sources` | 작업 항목 그림 · 화면 초안을 만드는 도구 · 원본 | `work-item/v1` 에 화면 초안 절(`screen_draft`)은 있지만, 그림을 만드는 도구 · 원본은 프로젝트마다 다르다. 써 본 뒤 정한다 |
 | `delivery.templates` · `delivery.link_fields` · `delivery.commit_style` · `delivery.title_pattern` · `[[checks]].commit_message` | 전달물 본문 · 커밋 꼴 | ship 역할 문서와 트래커 어댑터가 정한 뒤 더한다 |
-| `models.supervisor` · `models.design` | 계층별 모델 | `models.deep` · `models.standard` 등급으로 먼저 써 본다. 노력 수준은 `efforts.<역할>` 로 넣었다 |
 | `knowledge.commit` · `paths.evidence_sources` · `schedule.ledger_week` · `schedule.ledger_month` | 지식 저장소 커밋 여부 · 근거 출처 · 점검 주기 | L5 점검 주기 · 정체 출구 절차가 v1 범위 밖이다 |
 | `limits.drift_spec_per_run` · `limits.ledger_week_max` · `limits.ledger_month_max` · `limits.ledger_scan_max` · `limits.anchor_noise_ratio` · `limits.ledger_stale_days` · `limits.proposed_stale_days` | drift 점검 대상 수 · 잡음 기준 | L5 대상 고르기 절차와 함께 정한다 |
 
@@ -169,13 +169,20 @@ inventory 에서 나왔지만 v1 에 넣지 않은 키다. 넣지 않은 이유�
 [models]
 deep = { claude-code = "opus" }
 standard = { claude-code = "sonnet" }
+design = { claude-code = "opus" }
+runner = { claude-code = "sonnet" }
+supervisor = { claude-code = "opus" }
 
 [efforts]
+design = { claude-code = "high" }
+runner = { claude-code = "medium" }
 implement = { claude-code = "medium" }
 
 [limits]
 handoff_context_pct = 50
 ```
+
+새 세션에 적용하려면 `aw runtime launch_session --layer <계층>` 을 쓴다. 명령줄에 준 `--model` · `--effort` 가 해당 값에 우선한다. Orca 자동 워커는 `runner` 설정을 읽고, 작업의 `MODELS` 에 지정된 등급에 모델이 있으면 그 모델이 우선한다. Orca에서 새 세션이나 워커의 effort 를 지정할 때는 모델도 고른다. `inline` 러너는 감독과 세션을 공유한다. [계층별 세션 열기](../../../docs/cli.md#계층별-세션-열기).
 
 ### 찾는 곳
 

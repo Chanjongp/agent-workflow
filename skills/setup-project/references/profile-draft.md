@@ -7,7 +7,7 @@
 1. 기본값과 같은 키는 초안에 쓰지 않는다. 쓰지 않은 키는 기본값을 쓴다. 초안이 짧을수록 사람이 확인하기 쉽고, 기본값이 바뀐 새 판을 그대로 받는다.
 2. 프로젝트 파일에서 확인한 값만 쓴다. 추측한 값은 질문으로 바꾼다.
 3. 질문은 한 번에 하나, 선택지 2~4개, 권장안을 첫째로 둔다. 읽은 근거(파일 이름)를 질문에 함께 쓴다.
-4. 팀 값은 `profile.toml`, 사람마다 다른 값(모델 · 노력 수준 · 개인 경로)은 `profile.local.toml` 이다. 이 스킬은 `profile.toml` 만 만든다. 개인 값이 필요하면 [개인 덮어쓰기](../../../contracts/profile/v1/README.md#개인-덮어쓰기) 를 안내하고, 프로젝트 `.gitignore` 에 `.agent-workflow/profile.local.toml` 이 없으면 넣을지 묻는다.
+4. 팀 값은 `profile.toml`, 사람마다 다른 값(모델 · 노력 수준 · 개인 경로)은 `profile.local.toml` 에 둔다. 개인 파일은 [개인 덮어쓰기](../../../contracts/profile/v1/README.md#개인-덮어쓰기) 규칙을 따른다.
 
 ## 프로젝트에서 읽는 값
 
@@ -50,7 +50,25 @@
 | 8 | `style.pack` | `ko-ste-lite` · `plain-en` | 프로젝트 문서의 언어가 한국어일 때(기본값) |
 
 - `paths.*` 는 저장소 안을 가리키지 않게 한다. 상태 · 기록이 작업 공간과 섞이고 커밋에 들어간다.
-- `auto_merge` · `guard` · `security` · `models` · `efforts` · `limits` 는 묻지 않는다. 기본값으로 시작하고, 사람이 바꾸자고 할 때 고친다.
+- `auto_merge` · `guard` · `security` · `limits` 는 기본값으로 시작하고, 사람이 바꾸자고 할 때 고친다.
+
+## 계층별 모델과 effort 선택
+
+런타임과 오케스트레이터가 정해지면 `현재 설정 사용`(새 설치는 런타임 기본값) · `계층별 지정` 중 하나를 묻는다. 계층별 지정이면 아래 표를 보여 주고, 바꾸려는 계층과 런타임의 모델 · effort 를 받는다. 원하는 계층만 골라도 된다. 기본값은 새 키를 쓰지 않는다는 뜻이다. 기존 값을 기본으로 되돌릴 때는 사용자가 고른 저장 위치의 키만 지우고, 상위 우선순위 파일에서 적용되는 값이 있는지 확인한다.
+
+| 계층 | 모델 키 | effort 키 | 적용 시점 |
+| --- | --- | --- | --- |
+| L1 설계 | `models.design` | `efforts.design` | 새 설계 세션 |
+| L2 계획 | `models.plan` | `efforts.plan` | 별도 계획 세션 |
+| L3 러너 | `models.runner` | `efforts.runner` | Orca 워커 또는 단독 러너 세션. `inline` 으로 감독에서 실행하면 감독 세션을 공유한다 |
+| L3a 단계 역할 | `models.deep` · `models.standard` | `efforts.analyze` · `efforts.implement` · `efforts.review` · `efforts.ship` · `efforts.verify` | Claude Code 역할 정의. `analyze` · `implement` · 첫 리뷰는 `deep`, `ship` · `verify` · 재리뷰는 `standard` |
+| L4 감독 | `models.supervisor` | `efforts.supervisor` | 새 감독 세션 또는 감독 인계 |
+| L5 기록 | `models.record` | `efforts.record` | 별도 기록 세션, drift 대조 |
+
+- 키마다 `claude-code` 또는 `codex` 값을 넣는다. 런타임에서 고를 수 있는 모델 이름과 effort 를 사용자에게 받아 쓴다. Orca에서 새 세션이나 워커의 effort 를 지정할 때는 같은 런타임의 모델 이름도 받는다.
+- `runtime.targets = ["claude-code", "codex"]` 로 두 스킬 설치를 지정할 수 있다. 자동 Orca 워커는 첫 값으로 띄운다. L3a 역할 정의를 생성하는 런타임은 Claude Code다. Orca에서 두 런타임을 사용할 때는 각각 별도 세션으로 열 수 있다. [세션 열기](../../../docs/cli.md#계층별-세션-열기).
+- 개인 선택은 `profile.local.toml` 에 저장한다. 사람이 팀 공통값을 원하면 `profile.toml` 에 둔다. `aw profile show --json` 에 나온 개인 파일 중 다른 곳에서 같은 키가 우선하면 그 값까지 보이고, 적용하려는 파일을 확인한다.
+- 모델과 effort 는 한 계층씩 받는다. 사용자가 이미 여러 값을 지정했다면 받은 값은 다시 묻지 않는다. 선택한 키와 기존 값에서 바뀌는 부분만 초안에 넣고, 토큰이나 계정 정보는 받지 않는다.
 
 ## 초안 예시
 

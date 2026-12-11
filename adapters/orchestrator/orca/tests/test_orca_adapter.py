@@ -212,6 +212,26 @@ class TaskTest(OrcaTestBase):
 
 
 class WorkerTest(OrcaTestBase):
+    def test_start_uses_runner_preferences_for_first_runtime(self):
+        self.prof["runtime"]["targets"] = ["claude-code", "codex"]
+        self.prof["models"]["runner"] = {"claude-code": "sonnet", "codex": "codex-sample"}
+        self.prof["efforts"]["runner"] = {"claude-code": "medium", "codex": "high"}
+        self.started_task(stage="run")
+        self.started_task(item="W-0002", stage="run", extra="MODELS: runner=deep\n")
+        starts = [c for c in self.fake()["calls"] if c[0] == "worker-start"]
+        self.assertEqual(len(starts), 2)
+        for call, model in zip(starts, ("sonnet", "opus")):
+            self.assertEqual(call[call.index("--agent") + 1], "claude")
+            self.assertEqual(call[call.index("--model") + 1], model)
+            self.assertEqual(call[call.index("--effort") + 1], "medium")
+
+    def test_start_with_effort_without_model_leaves_task_ready(self):
+        self.prof["efforts"]["runner"] = {"claude-code": "medium"}
+        task = self.b.task_create(item="W-0001", stage="run", spec=launch())["TASK"]
+        self.assertCode(2, "usage", self.b.worker_start, task)
+        self.assertEqual(self.b.task_get(task)["status"], "ready")
+        self.assertFalse([c for c in self.fake()["calls"] if c[0] == "worker-start"])
+
     def test_start_args_busy_show_and_done(self):
         ws = Path(self.tmp.name) / "ws"
         task, worker = self.started_task(stage="run", extra=f"WORKSPACE: {ws}\nMODELS: runner=deep\n")

@@ -1,6 +1,6 @@
 ---
 name: setup-project
-description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연결한다. 준비물(Python 3.11 이상 · Git)을 확인하고, profile 이 없으면 프로젝트를 읽어 초안을 만들어 사람이 확인한 것만 쓴다. 그다음 체크아웃 설치면 link-skills.py 로 스킬을 프로젝트 안에 링크하고(런타임 플러그인 설치면 건너뛴다), aw agents gen 으로 역할 정의와 훅을 만들고, aw profile check 로 끝을 확인한다. 처음 연결할 때, 체크아웃의 태그를 바꾸거나 플러그인을 업데이트한 뒤 링크 · 역할 정의를 다시 맞출 때, 연결 상태를 점검할 때, 연결을 풀 때 쓴다. 요청을 처리하는 일은 supervise · run-item 이다.
+description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연결한다. 준비물(Python 3.11 이상 · Git)을 확인한다. 처음 연결할 때는 profile 초안을 만들고 계층별 모델과 effort 를 선택할 수 있게 한다. 이미 연결한 프로젝트는 models 모드로 선택을 바꾼다. 사람이 확인한 값만 쓴다. 체크아웃 설치면 link-skills.py 로 스킬을 링크하고, aw agents gen 으로 역할 정의와 훅을 만들고, aw profile check 로 검증한다. 처음 연결할 때, 모델 설정을 바꿀 때, 업데이트 뒤 역할을 다시 맞출 때, 연결을 점검하거나 풀 때 쓴다.
 ---
 
 # setup-project — 프로젝트 연결
@@ -14,6 +14,7 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
 | 호출 | 하는 일 |
 | --- | --- |
 | `<프로젝트 경로>` | 처음 연결한다. 이미 연결된 부분은 건너뛴다 |
+| `models <프로젝트 경로>` | 연결한 프로젝트에서 계층별 모델과 effort 를 선택하고 필요한 역할 정의를 다시 만든다 |
 | `update <프로젝트 경로>` | 체크아웃의 태그를 바꾸거나 플러그인을 업데이트한 뒤 링크 · 역할 정의 · 훅을 다시 맞추고 검사한다. profile 은 고치지 않는다 |
 | `check <프로젝트 경로>` | 아무것도 쓰지 않고 연결 상태만 보고한다 |
 | `unlink <프로젝트 경로>` | 이 체크아웃을 가리키는 스킬 링크만 지운다 |
@@ -45,9 +46,10 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
 3. profile 이 없으면 초안을 만든다([references/profile-draft.md](references/profile-draft.md)).
    1. 프로젝트 파일에서 값을 읽어 초안을 채운다. 읽지 못한 값은 기본값을 쓰고 초안에 쓰지 않는다.
    2. 사람이 정해야 하는 값만 묻는다. 한 번에 하나씩, 권장안을 첫째로 둔다.
-   3. 초안 전문을 보이고 확인받는다. 확인 없이 파일을 만들지 않는다.
-   4. 확인받은 초안을 `<대상>/.agent-workflow/profile.toml` 에 쓴다.
-   5. profile 이 이미 있으면 고치지 않는다. 4단계 검사 결과만 본다.
+   3. 런타임과 오케스트레이터를 정한 뒤 [계층별 모델 선택](references/profile-draft.md#계층별-모델과-effort-선택)을 진행한다.
+   4. 팀 profile 초안과 개인 파일에 쓸 값이 있으면 그 변경도 함께 보이고 확인받는다.
+   5. 확인받은 초안을 `<대상>/.agent-workflow/profile.toml` 에 쓰고, 개인 값은 `profile.local.toml` 에 합친다.
+   6. profile 이 이미 있으면 4단계로 간다. 모델을 바꾸려면 `models` 모드를 쓴다.
 4. `aw profile check` 를 돌린다. `PROFILE=ok` 가 아니면 위반을 보이고 멈춘다. 초안을 이 스킬이 만들었으면 고친 초안을 다시 확인받는다.
 5. 스킬을 링크한다. 런타임은 profile `runtime.targets` 다(`aw profile show --json` 의 값). 둘 이상이면 `--runtime all` 을 쓴다. 모든 런타임이 플러그인 설치면 이 단계를 건너뛴다.
 
@@ -74,6 +76,13 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
    3. `aw agents gen` 출력의 `RESTART=yes` 면 대상 프로젝트에서 런타임 세션을 다시 열라고 알린다. 역할 정의와 훅은 새 세션부터 읽힌다.
 8. 결과를 보고한다(아래 출력).
 
+## 절차 — models
+
+1. 연결 절차 1 · 2 · 4단계로 준비물과 기존 profile 을 확인한다. profile 이 없으면 처음 연결 절차로 간다.
+2. `aw profile show --json` 에서 적용 중인 `runtime.targets` · `orchestrator.kind` · `models` · `efforts` 와 개인 파일 경로를 확인한다. [계층별 모델 선택](references/profile-draft.md#계층별-모델과-effort-선택)에 따라 변경할 값만 고른다.
+3. 변경할 파일과 줄을 보이고 확인받는다. 선택한 모델 · effort 키만 고치고 `aw profile check` 를 돌린다. 검사가 실패하면 이번 변경을 되돌리고 위반을 알린다.
+4. Claude Code의 L3a 모델이나 effort 가 바뀌면 연결 절차 6단계로 역할 정의를 다시 만든다. 적용값은 `aw profile show --json` 으로 확인하고, 연결 절차 7.3과 출력 규칙에 따라 보고한다.
+
 ## 절차 — update · check · unlink
 
 - `update`: 1 · 2단계를 하고 5 · 6 · 7단계를 한다. profile 은 쓰지 않는다. 4단계 검사가 실패하면(새 판에서 키가 바뀐 경우) 위반과 옮기는 방법을 CHANGELOG 에서 찾아 보이고, 고칠지는 사람이 정한다.
@@ -82,14 +91,14 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
 
 ## 출력
 
-결과를 먼저 쓰고, 바뀐 것 · 확인한 방법 · 확인하지 못한 것으로 나눈다.
+결과를 먼저 쓰고, 바뀐 것 · 확인한 방법 · 확인하지 못한 것으로 나눈다. 모델을 선택했다면 런타임별 적용값과 [새 세션에 적용하는 방법](../../docs/cli.md#계층별-세션-열기)을 함께 알린다.
 
 ```text
 SETUP: ok | partial | blocked
 TARGET: <대상 저장소 루트>
 INSTALL: link | plugin(<런타임>)
 AW_HOME: <agent-workflow 루트> (<체크아웃이면 git describe --tags --always, 플러그인이면 매니페스트 version>)
-PROFILE: created | kept | invalid
+PROFILE: created | kept | updated | invalid
 LINKS: <runtime>=<link 수>/<skip 수>/<충돌 수>
 AGENTS: <ROLE_FILES> | n/a
 RESTART: yes | no
@@ -102,7 +111,7 @@ RESTART: yes | no
 
 ## 하지 않는 것
 
-- 확인 없이 profile 을 만들지 않는다. 있는 profile 과 `profile.local.toml` 을 고치지 않는다.
+- 새 profile 과 모델 설정 변경에는 초안 확인이 필요하다. 기존 설정은 `models` 모드에서 확인받은 키만 고친다.
 - 충돌한 파일 · 폴더 · 다른 곳을 가리키는 링크를 지우거나 덮지 않는다.
 - 사용자 단위 스킬 폴더(`~/.claude/skills` · `~/.agents/skills`)와 `~/.claude/agents` 에 쓰지 않는다(ADR 0019 의 3번).
 - 런타임의 플러그인 캐시 폴더를 건드리지 않는다.

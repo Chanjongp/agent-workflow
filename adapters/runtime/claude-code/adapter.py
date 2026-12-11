@@ -932,8 +932,14 @@ def build_launch_cmd(prompt_text: str, *, name: str, op_key: str | None = None, 
     return cmd
 
 
-def manual_command(workspace: str, prompt_file: str, name: str) -> str:
-    return (f"cd {shlex.quote(str(workspace))} && {CLI} -n {shlex.quote(name)} "
+def manual_command(workspace: str, prompt_file: str, name: str, *, model: str | None = None,
+                   effort: str | None = None) -> str:
+    cmd = [CLI, "-n", name]
+    if model:
+        cmd += ["--model", model]
+    if effort:
+        cmd += ["--effort", effort]
+    return (f"cd {shlex.quote(str(workspace))} && {shlex.join(cmd)} "
             f"\"$(cat {shlex.quote(str(prompt_file))})\"")
 
 
@@ -1021,7 +1027,7 @@ def launch_session(workspace: str, prompt_file: str, receipt: str, *, surface: s
         fsutil.write_json(receipt_path, record)
         return {"LAUNCHED": "no", "SURFACE": "manual", "NEW_SESSION_NAME": session_name,
                 "PROMPT_OUTCOME": "unknown", "RECEIPT": str(receipt_path),
-                "MANUAL": manual_command(workspace, prompt_file, session_name)}
+                "MANUAL": manual_command(workspace, prompt_file, session_name, model=model, effort=effort)}
     prompt_text = Path(prompt_file).read_text(encoding="utf-8")
     cmd = build_launch_cmd(prompt_text, name=name, op_key=op_key, model=model, effort=effort)
     warns = ["interactive-unsupported"] if surface == "interactive" else []

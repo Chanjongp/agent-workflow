@@ -10,7 +10,7 @@
 2. 감독은 `DESIGN` 줄을 게이트 종류 `design`([gate/v1](../../../contracts/gate/v1/README.md))으로 올린다. 질문에는 근거 칸(`<근거> → <다음 명령>`)을 그대로 보인다. 다음 명령이 설계 세션이면 첫 선택지 설명에 설계 세션이 새로 뜬다고 적는다. 판정 답 꼴은 `DESIGN: <n>` 이다.
 3. 사람이 설계 먼저를 고르면 러너는 완료 보고 `DESIGN` 과 `REASON=<근거> → <다음 명령>` 을 감독에 보낸다([dispatch/v1](../../../contracts/dispatch/v1/README.md)). 작업 항목은 게시하지 않은 상태다.
 4. 감독은 분석 작업을 설계 층에서 멈춤으로 닫는다. 다음 작업을 만들지 않고, 진행 중 항목에서 빠지므로 판단 슬롯의 빈자리를 본다.
-5. 다음 명령이 `design-intake` 면 감독은 `ROUTE: design` 기동 명세(`DESIGN_BASIS` = `REASON`, `REQUEST_FILE` · `WORK_DIR` · `WORKSPACE`)로 설계 세션을 새로 띄운다(runtime/v1 `launch_session`). 새 세션은 analyze 의 작업 공간에서 뜨고, 프롬프트 첫 줄은 다음 명령 그대로이며, 다음 줄부터 기동 명세 줄이다.
+5. 다음 명령이 `design-intake` 면 감독은 `ROUTE: design` 기동 명세(`DESIGN_BASIS` = `REASON`, `REQUEST_FILE` · `WORK_DIR` · `WORKSPACE`)로 `aw runtime launch_session --layer design` 을 부른다. 새 세션은 analyze 의 작업 공간에서 뜨고, 프롬프트 첫 줄은 다음 명령 그대로이며, 다음 줄부터 기동 명세 줄이다.
 6. 다음 명령이 `plan-decompose` 면 감독은 세션을 띄우지 않는다. 띄우지 않았다는 것(`LAUNCHED=no`)과 이유, 사람이 칠 명령을 알린다.
 7. 다음 명령이 설계 접수 명령이 아니거나, 작업 공간 · 요청 원문 파일이 없으면 감독은 띄우지 않고 이유와 함께 사용 오류(종료 `2`)로 끝낸다.
 8. 감독은 작업마다 설계 세션을 한 번만 띄운다. `launch_session` 의 영수증 파일로 중복 기동을 막는다. 결과(띄움 · 이미 있음 · 실패와 재시도 안내)를 사람에게 알린다.

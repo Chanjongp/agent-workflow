@@ -27,6 +27,7 @@ description: 기록 층(L5) 결정 기록. 구조를 바꾸는 결정(저장 구
 
 - 주제 한 줄 또는 지금 세션, 또는 `ADR-NNNN`.
 - profile 키: `paths.adr_dir`(기록 · 색인 `_index.md` 위치) · `time.zone`.
+- 기록 모델과 effort 를 적용할 새 세션은 [계층별 세션 열기](../../docs/cli.md#계층별-세션-열기)의 `--layer record` 로 시작한다.
 
 ## 절차 — 새 기록
 

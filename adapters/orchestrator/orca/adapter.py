@@ -619,8 +619,14 @@ class OrcaBackend(BackendBase):
             args += ["--worktree", f"path:{Path(m.group(1).strip()).expanduser()}"]
         m = re.search(r"^MODELS:.*\brunner=([a-z]+)", spec, re.M)
         model = profile_mod.model_for(self.prof, m.group(1), runtime) if m else None
+        model = model or profile_mod.model_for(self.prof, "runner", runtime)
+        effort = profile_mod.effort_for(self.prof, "runner", runtime)
+        if effort and not model:
+            raise BackendError(2, "usage", f"Orca 워커의 efforts.runner.{runtime} 과 함께 모델을 정한다")
         if model:
             args += ["--model", model]
+        if effort:
+            args += ["--effort", effort]
         r = self.call("worker-start", *args, local=True)
         worker = find_id(r, "worker")
         if not worker:

@@ -60,7 +60,7 @@ ROUTE: standard — 기본
 1. analyze 러너가 `DESIGN` 질문을 올리면 `design` 게이트를 만든다([gates.md](gates.md#질문-분류)). 답은 `DESIGN: <n>` 이다.
 2. 사람이 설계 먼저를 고르면 러너는 작업 항목을 게시하지 않고 `DESIGN` 완료 보고(`REASON=<근거> → <다음 명령>`)로 끝난다. analyze Task 는 `completed` · `design-stop` 으로 닫힌다.
 3. 감독은 기동 명세 `ROUTE: design` 을 쓴다(`DESIGN_BASIS` = `REASON`, `REQUEST_FILE` · `WORK_DIR` · `WORKSPACE`).
-4. runtime/v1 `launch_session` 으로 L1 설계 세션(`design-intake` 스킬)을 띄운다. 영수증은 `<work_dir>/design-session.json` 이다.
+4. `aw runtime launch_session --layer design` 으로 L1 설계 세션(`design-intake` 스킬)을 띄운다. 영수증은 `<work_dir>/design-session.json` 이다.
 5. Task 하나에 설계 세션은 한 번만 띄운다. 영수증이 있으면 `already` 와 기존 세션을 알린다. 다시 띄우기는 사람이 요청할 때만 하고, 옛 영수증을 시각을 붙인 이름으로 옮긴 뒤 띄운다.
 6. 감독은 설계 문서를 읽거나 고치지 않는다. 설계 변경은 설계 세션의 몫이다.
 

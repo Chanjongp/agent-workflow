@@ -20,6 +20,27 @@ class RuntimeCliInlineTest(BackendTestBase):
         self.assertEqual(name, self.prof["runtime"]["targets"][0])
         self.assertTrue(callable(mod.launch_session))
 
+    def test_layer_preferences_apply_to_new_sessions_and_manual_command(self):
+        with self.profile_path.open("a", encoding="utf-8") as f:
+            f.write('\n[models]\nplan = { claude-code = "sonnet" }\n'
+                    '\n[efforts]\nplan = { claude-code = "medium" }\n')
+        self.profile_path.with_name("profile.local.toml").write_text(
+            '[models]\nplan = { claude-code = "opus" }\n', encoding="utf-8")
+        launch = ("launch_session", "--workspace", self.tmp.name, "--prompt", "plan-decompose SPEC-0001",
+                  "--receipt", os.path.join(self.tmp.name, "plan-session.json"))
+        manual = self.aw(*launch, "--layer", "plan", "--surface", "manual")
+        self.assertEqual(manual.returncode, 0, manual.stdout + manual.stderr)
+        self.assertIn("--model opus --effort medium", manual.stdout)
+
+        override = self.aw(*launch, "--layer", "plan", "--model", "sonnet", "--effort", "low", "--dry-run")
+        self.assertEqual(override.returncode, 0, override.stdout + override.stderr)
+        self.assertIn("--model sonnet --effort low", override.stdout)
+
+        default = self.aw(*launch, "--layer", "record", "--dry-run")
+        self.assertEqual(default.returncode, 0, default.stdout + default.stderr)
+        self.assertNotIn("--model", default.stdout)
+        self.assertNotIn("--effort", default.stdout)
+
     def test_dry_run_takeover_and_manual_close(self):
         receipt = os.path.join(self.tmp.name, "state", "runs", self.run, "launch-receipt.json")
         p = self.aw("launch_session", "--workspace", self.tmp.name, "--prompt", "resume", "--receipt", receipt,

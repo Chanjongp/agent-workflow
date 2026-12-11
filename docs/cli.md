@@ -166,14 +166,28 @@ profile `tracker.kind` 가 어댑터를 고른다. github 은 1단계라 `show` 
 
 ### 런타임 세션 (`runtime/v1`)
 
-감독 인계 · 설계 세션이 쓰는 세션 연산이다. 연산을 내는 쪽은 `scripts/awf/session.py` 가 고른다: profile `orchestrator.kind` 의 어댑터 폴더에 `session.py` 가 있으면 그것(orca), 아니면 `runtime.targets` 의 첫 런타임 어댑터(claude-code). 출력은 `KEY=value` 줄이고, `WARN` 은 여러 줄일 수 있다.
+새 세션을 열거나 감독을 인계하는 연산이다. `scripts/awf/session.py` 는 세션 연산을 제공하는 오케스트레이터 어댑터(Orca)를 먼저 고른다. 나머지 경우에는 런타임 어댑터를 쓴다. 기본 런타임은 `runtime.targets` 의 첫 값이다. 출력은 `KEY=value` 줄이고, `WARN` 은 여러 줄일 수 있다.
 
 | 명령 | 하는 일 | 출력 |
 | --- | --- | --- |
-| `aw runtime launch_session --workspace W --prompt <글\|@파일> --receipt R [--surface interactive\|background\|manual] [--name N] [--model M] [--effort E] [--op-key K] [--run RUN] [--task T] [--retry-op ID] [--dry-run]` | 새 세션을 띄워 프롬프트를 넘기고 영수증(runtime/v1)을 쓴다. 글로 준 프롬프트는 영수증 옆 `<영수증 이름>-prompt.txt` 에 쓴다. `--run` 을 주면 띄우기 전 `run.generation` 을 영수증에 적는다. 이 세션이 남긴 영수증에 새 세션이 있으면(`--op-key` 와 상관없이) `already`, 응답을 잃은 띄우기가 있으면 새로 띄우지 않는다. 어댑터가 목록에서 그 세션을 찾으면(`claude-code`: 이름으로 `claude agents --json` 조회) 영수증을 고치고 `already`, 못 찾으면 `ERROR=unconfirmed-launch` · `RETRY` 를 낸다. 다시 띄우려면 영수증을 시각 붙인 이름으로 옮긴다. `--retry-op` 로 다시 보내면 영수증의 띄우기 전 세대 · 시각을 그대로 둔다 | `LAUNCHED=yes\|no\|already\|dry-run` `NEW_SESSION=` `NEW_SESSION_NAME=` `SURFACE=` `PROMPT_OUTCOME=` `RECEIPT=`, 선택 `MANUAL=` `RETRY=<다시 부를 명령>` `ERROR=` `ERROR_FILE=` `WARN=`. 띄우지 못하면 종료 1(`manual` 은 0) |
+| `aw runtime launch_session --workspace W --prompt <글\|@파일> --receipt R [--surface interactive\|background\|manual] [--name N] [--layer L] [--runtime RUNTIME] [--model M] [--effort E] [--op-key K] [--run RUN] [--task T] [--retry-op ID] [--dry-run]` | 새 세션을 띄워 프롬프트를 넘기고 영수증(runtime/v1)을 쓴다. 글로 준 프롬프트는 영수증 옆 `<영수증 이름>-prompt.txt` 에 쓴다. `--run` 을 주면 띄우기 전 `run.generation` 을 영수증에 적는다. 이 세션이 남긴 영수증에 새 세션이 있으면 `already` 를 낸다. 응답을 잃으면 어댑터가 새 세션을 찾고, 찾았으면 영수증을 고쳐 `already`, 찾지 못하면 `ERROR=unconfirmed-launch` 와 재시도 명령이 있을 때 `RETRY` 를 낸다. Orca 재시도는 영수증에 남긴 런타임 · 모델 · effort · 띄우기 전 세대와 시각을 쓴다 | `LAUNCHED=yes\|no\|already\|dry-run` `NEW_SESSION=` `NEW_SESSION_NAME=` `SURFACE=` `PROMPT_OUTCOME=` `RECEIPT=`, 선택 `MANUAL=` `RETRY=<다시 부를 명령>` `ERROR=` `ERROR_FILE=` `WARN=`. 띄우지 못하면 종료 1(`manual` 은 0) |
 | `aw runtime session_state [--session S]` | 세션 상태. 인자가 없으면 이 세션 | `SESSION=` `STATE=working\|idle\|closed\|unknown` |
 | `aw runtime takeover --run RUN --receipt R [--wait S]` | 넘겨받음 확인(runtime/v1). `--wait` 초 동안 5초 간격으로 본다(기본 0 = 한 번). 영수증을 남긴 세션이 이 세션이 아니면 `not-launched`(넘겨받은 새 세션이 확인해도 기다리지 않는다) | `TAKEOVER=done\|pending\|failed\|not-launched` `TAKEOVER_WAIT_S=` `CURRENT_RUN=` `GENERATION=` `GENERATION_AT_LAUNCH=` `NEW_SESSION_STATE=` |
 | `aw runtime close_session --run RUN --receipt R [--no-wait-idle]` | 넘겨받음을 한 번 확인한 뒤 이 세션을 닫는다(다른 세션은 닫지 않는다). 조건: 영수증 `from_session` 이 이 세션, `TAKEOVER=done`. 턴이 끝난 뒤 닫도록 분리된 프로세스로 예약하고, 그 프로세스는 닫기 직전에 영수증이 예약 때와 같은지 다시 본다. 연산이 없는 런타임은 `manual` | `TAKEOVER=` `CLOSED=yes\|scheduled\|manual\|skipped\|no` `REASON=` `LOG=` |
+
+#### 계층별 세션 열기
+
+`--layer` 에 `design` · `plan` · `runner` · `supervisor` · `record` 중 하나를 주면, `aw` 가 합친 profile 에서 그 계층의 모델과 effort 를 읽는다. `--model` · `--effort` 인자로 각각 덮어쓸 수 있다. 이미 열린 세션에서 스킬을 부를 때는 그 세션의 모델과 effort 가 쓰인다.
+
+예를 들어 대상 프로젝트에서 계획용 세션을 따로 열 때는 `--layer plan` 을 준다. 영수증은 새 경로에 쓴다. `--dry-run` 으로 어댑터에 전달할 인자를 확인할 수 있다.
+
+```sh
+aw runtime launch_session --layer plan --workspace "$PWD" \
+  --prompt 'plan-decompose SPEC-0001' --receipt ./plan-session.json --dry-run
+```
+
+- Orca는 `--runtime` 으로 `runtime.targets` 에 등록한 Claude Code 또는 Codex 세션을 따로 열 수 있다. Orca에서 세션 effort 를 지정하면 모델도 함께 준다.
+- `inline` 의 세션 실행은 구현된 런타임 어댑터를 쓴다. Claude Code의 `--surface manual` 은 모델과 effort 가 포함된 명령을 돌려준다.
 
 ### 런타임 어댑터 (claude-code)
 

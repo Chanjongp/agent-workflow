@@ -106,14 +106,22 @@
     },
     "models": {
       "type": "object", "additionalProperties": false,
-      "properties": {"deep": {"$ref": "#/$defs/models"}, "standard": {"$ref": "#/$defs/models"}}
+      "properties": {
+        "deep": {"$ref": "#/$defs/models"}, "standard": {"$ref": "#/$defs/models"},
+        "design": {"$ref": "#/$defs/models"}, "plan": {"$ref": "#/$defs/models"},
+        "runner": {"$ref": "#/$defs/models"}, "supervisor": {"$ref": "#/$defs/models"},
+        "record": {"$ref": "#/$defs/models"}
+      }
     },
     "efforts": {
       "type": "object", "additionalProperties": false,
       "properties": {
         "analyze": {"$ref": "#/$defs/models"}, "implement": {"$ref": "#/$defs/models"},
         "review": {"$ref": "#/$defs/models"}, "ship": {"$ref": "#/$defs/models"},
-        "verify": {"$ref": "#/$defs/models"}
+        "verify": {"$ref": "#/$defs/models"},
+        "design": {"$ref": "#/$defs/models"}, "plan": {"$ref": "#/$defs/models"},
+        "runner": {"$ref": "#/$defs/models"}, "supervisor": {"$ref": "#/$defs/models"},
+        "record": {"$ref": "#/$defs/models"}
       }
     },
     "limits": {

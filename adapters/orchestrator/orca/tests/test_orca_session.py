@@ -62,6 +62,28 @@ class SessionTestBase(unittest.TestCase):
 
 
 class LaunchTest(SessionTestBase):
+    def test_cli_layer_preferences_for_selected_runtime_and_retry(self):
+        base = self.profile_path.read_text(encoding="utf-8")
+        settings = ('\n[runtime]\ntargets = ["claude-code", "codex"]\n'
+                    '\n[models]\ndesign = { claude-code = "sonnet", codex = "codex-sample" }\n'
+                    '\n[efforts]\ndesign = { claude-code = "medium", codex = "high" }\n')
+        self.profile_path.write_text(base + settings, encoding="utf-8")
+        launch = [*AW, "runtime", "launch_session", "--layer", "design", "--workspace", str(self.root),
+                  "--prompt", f"@{self.prompt}", "--receipt", str(self.receipt), "--op-key", "design-1"]
+        self.fake_call("agent", "x-launch-fail", "--value", "op-design")
+        first = subprocess.run([*launch, "--runtime", "codex"], capture_output=True, text=True)
+        self.assertEqual(first.returncode, 1, first.stdout + first.stderr)
+        self.assertIn("--retry-op op-design", first.stdout)
+        self.profile_path.write_text(base + settings.replace("codex-sample", "codex-other"), encoding="utf-8")
+        retry = subprocess.run([*launch, "--runtime", "codex", "--retry-op", "op-design"],
+                               capture_output=True, text=True)
+        self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
+        self.assertEqual(len(self.calls("agent-launch")), 2)
+        for argv in self.calls("agent-launch"):
+            self.assertEqual(argv[argv.index("--agent") + 1], "codex")
+            self.assertEqual(argv[argv.index("--model") + 1], "codex-sample")
+            self.assertEqual(argv[argv.index("--effort") + 1], "high")
+
     def test_launch_chat_writes_receipt_and_renames(self):
         out = self.launch(name="supervisor", model="opus", effort="high", run="run_1", generation=3)
         self.assertEqual((out["LAUNCHED"], out["SURFACE"], out["ORCA_KIND"], out["PROMPT_OUTCOME"]),

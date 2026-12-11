@@ -31,7 +31,7 @@
    3. 이 세션이 이미 다음 세션을 띄운 적이 없다(영수증이 없다).
    4. 이 세션이 인계로 뜬 지 `limits.handoff_chain_guard_minutes`(기본 20)가 지났다. 2번 출력이 `CHAIN_GUARD=no` 다.
 6. 4 가 어긋나면(`CHAIN_GUARD=yes`) 띄우지 않는다. 사용률 · 창 크기 출처(`WINDOW_SOURCE`) · 뜬 지 몇 분인지(`SESSION_AGE_MIN`)를 사람에게 알리고 이 세션에서 계속한다. 근거: 측정이 틀리면(창을 작게 가정하면) 막 뜬 세션이 곧바로 다시 인계해 세션이 끝없이 뜬다. 사람이 명시로 가드를 무시하라고 할 때만 4 를 건너뛴다. 1~3 은 늘 확인한다.
-7. runtime/v1 `launch_session` 으로 새 감독 세션을 띄운다: `aw runtime launch_session --workspace <메인 체크아웃> --prompt "<감독 재개 명령> resume <run>" --receipt <state_dir>/runs/<run>/launch-receipt.json --run <run> --op-key <run>-<인계 파일 시각> --name supervisor`. 모델 · effort 는 사람이 정했을 때만 넘긴다. 세션 연산은 orca 면 orca 탭(채팅)으로, inline 이면 런타임 어댑터로 띄운다.
+7. `aw runtime launch_session --layer supervisor --workspace <메인 체크아웃> --prompt "<감독 재개 명령> resume <run>" --receipt <state_dir>/runs/<run>/launch-receipt.json --run <run> --op-key <run>-<인계 파일 시각> --name supervisor` 로 새 감독 세션을 띄운다. 이 인계에서 사용할 모델이나 effort 를 사람이 따로 지시했으면 명령 인자로 넘긴다. 세션 연산은 orca 면 orca 탭(채팅)으로, inline 이면 런타임 어댑터로 띄운다.
 8. 응답을 잃었으면 새로 띄우지 않는다. 출력의 `RETRY` 명령만 쓴다. `LAUNCHED=no` · `SURFACE=manual` 이면 `MANUAL` 명령을 사람에게 보인다.
 9. 넘겨받음을 확인하고(`aw runtime takeover --run <run> --receipt <영수증> --wait 240`), 결과를 사람에게 한 번 알린 뒤 턴을 끝낸다.
 

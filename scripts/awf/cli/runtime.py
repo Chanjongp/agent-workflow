@@ -11,7 +11,9 @@ import shlex
 import sys
 from pathlib import Path
 
+from .. import adapters
 from .. import fsutil
+from .. import profile as profile_mod
 from .. import session as session_mod
 from ._ops import add_session, backend, op
 from ._util import emit
@@ -27,6 +29,8 @@ def register(sub) -> None:
     o.add_argument("--receipt", required=True, help="영수증 경로")
     o.add_argument("--surface", default="interactive", choices=["interactive", "background", "manual"])
     o.add_argument("--name", default="session")
+    o.add_argument("--layer", choices=profile_mod.SESSION_LAYERS, help="profile 에서 모델 · 노력 수준을 읽을 계층")
+    o.add_argument("--runtime", help="세션을 띄울 런타임(기본: runtime.targets 의 첫 값)")
     o.add_argument("--model")
     o.add_argument("--effort")
     o.add_argument("--op-key")
@@ -76,7 +80,16 @@ def _emit(out: dict) -> None:
 
 def run_launch(args) -> int:
     b = backend(args)
-    name, mod = session_mod.provider(b.prof)
+    targets = b.prof["runtime"]["targets"]
+    runtime = args.runtime or targets[0]
+    if runtime not in targets:
+        emit(ERROR="usage", REASON=f"런타임 {runtime} 이 runtime.targets 에 없다")
+        return 2
+    try:
+        name, mod = session_mod.provider(b.prof, runtime)
+    except adapters.AdapterError as exc:
+        emit(ERROR="runtime", REASON=str(exc))
+        return 2
     receipt = Path(args.receipt).expanduser()
     if not receipt.is_absolute():
         receipt = receipt.resolve()
@@ -106,15 +119,21 @@ def run_launch(args) -> int:
                 out["RETRY"] = _retry_cmd(old["operation_id"])
             _emit(out)
             return 1
+    model, effort = args.model, args.effort
+    if args.layer:
+        if model is None:
+            model = profile_mod.model_for(b.prof, args.layer, runtime)
+        if effort is None:
+            effort = profile_mod.effort_for(b.prof, args.layer, runtime)
     generation = b.run_generation(args.run).get("GENERATION") if args.run else None
-    kw = dict(surface=args.surface, name=args.name, op_key=args.op_key, model=args.model, effort=args.effort,
+    kw = dict(surface=args.surface, name=args.name, op_key=args.op_key, model=model, effort=effort,
               run=args.run, task=args.task, generation=generation, dry_run=args.dry_run)
     if "retry_op" in params:
         kw["retry_op"] = args.retry_op
     if "from_session" in params:
         kw["from_session"] = me
     if "runtime" in params:
-        kw["runtime"] = (b.prof.get("runtime") or {}).get("targets", ["claude-code"])[0]
+        kw["runtime"] = runtime
     out = mod.launch_session(str(Path(args.workspace).expanduser()), _prompt_file(args.prompt, receipt),
                              str(receipt), **kw)
     retry = out.pop("RETRY_OP", None)

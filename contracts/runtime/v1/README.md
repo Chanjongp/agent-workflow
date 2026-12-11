@@ -70,6 +70,8 @@ HANDOFF=no
 | `background` | 사람 화면 없이 돌고, 사람이 나중에 붙을 수 있는 세션으로 띄운다 |
 | `manual` | 어댑터가 띄울 수 없다. `MANUAL` 명령을 사람이 실행한다 |
 
+`aw runtime launch_session --layer <계층>` 은 profile 의 계층별 모델과 effort 를 위 연산의 `model` · `effort` 로 넘긴다. `--runtime` 으로 지정한 설치 대상의 값을 읽으며, 생략하면 `runtime.targets` 의 첫 값을 쓴다. 명령에 준 모델과 effort 가 profile 에서 읽은 값에 우선한다. [계층별 세션 열기](../../../docs/cli.md#계층별-세션-열기).
+
 ### 선택
 
 | 연산 | 꼴 | 입력 | 출력 | 의미 | 실패 때 |
@@ -115,6 +117,7 @@ HANDOFF=no
 | `op_key` | 멱등 키 |
 | `generation_at_launch` | 띄우기 전 backend/v1 `run.generation`. Run 이 없으면 비움 |
 | `model` · `effort` · `launched_at` | |
+| `runtime` | 세션을 띄운 런타임. Orca가 응답을 잃었을 때 같은 런타임으로 재시도하는 데 쓴다(선택) |
 
 기본 위치: 감독 인계 `<state_dir>/runs/<run>/launch-receipt.json`, 설계 세션 `<work_dir>/design-session.json`. 영수증에 개인정보를 쓰지 않는다.
 

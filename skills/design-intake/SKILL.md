@@ -44,6 +44,8 @@ description: 설계 층(L1). 요청에 설계가 필요한지 판정하고(full 
 
 profile 키: `paths.work_dir` · `paths.specs_dir` · `paths.adr_dir` · `paths.cir_dir` · `time.zone`. 값은 `aw profile show` 로 읽는다.
 
+설계 모델과 effort 를 적용할 새 세션은 [계층별 세션 열기](../../docs/cli.md#계층별-세션-열기)의 `--layer design` 으로 시작한다.
+
 ## 절차
 
 ### 1. 판정
@@ -104,6 +106,7 @@ profile 키: `paths.work_dir` · `paths.specs_dir` · `paths.adr_dir` · `paths.
 | 단계 2개 이상 | `plan-decompose <SPEC>` — 상위 항목과 지금 착수할 항목을 만들고, 항목마다 감독을 부른다 |
 | 단계 2개 이상, 앞 항목이 닫힘 | `plan-decompose <SPEC>` 를 다시 부른다. 선행이 모두 닫힌 항목만 만든다 |
 
+- 계획 모델이나 effort 를 따로 정했으면 `--layer plan` 으로 새 세션을 열 수 있다고 다음 명령과 함께 알린다.
 - 결정 필요 표에 행이 남았으면, 인계 뒤 상위 항목 결정 표나 analyze 의 `D-n` 게이트로 실무자에게 한 번에 묻는다고 알린다.
 - 연결 필드는 분해 명령이 채운다. 단계 1개면 analyze 가 항목을 만든 뒤 감독이 번호를 알려 주고, 그 번호로 `aw spec link <SPEC> --step S1 --item <ID>` 를 돌린다. 이 번호가 있어야 drift 점검이 전달물을 모은다.
 

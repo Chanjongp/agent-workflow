@@ -29,6 +29,7 @@ description: 기록 층(L5) 변경 의도 기록. 구현이 끝난 변경을 CIR
 
 - 변경 하나(작업 항목 ID · 전달물 ID)와 그 근거(작업 항목 결정 표 `D-n` · 전달물의 리뷰 기록 `R-n` · 분석 문서 · 계획 · 검증 기록 · 회의 기록), 또는 `CIR-NNNN`.
 - profile 키: `paths.cir_dir`(기록 · 색인 `_index.md`) · `paths.work_dir` · `tracker.kind` · `time.zone`.
+- 기록 모델과 effort 를 적용할 새 세션은 [계층별 세션 열기](../../docs/cli.md#계층별-세션-열기)의 `--layer record` 로 시작한다.
 
 ## 절차 — 새 기록
 
