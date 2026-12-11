@@ -36,3 +36,16 @@ python3.13 scripts/validate.py state examples/sample-board/state/items/W-0001.js
 - 개인 profile, 실제 상태와 터미널 캡처를 공개 대상에서 제외한다. 그림과 예시 데이터는 화면에 보이는 내용과 원본 파일을 함께 확인한다.
 - 내부 이름의 금지어 목록은 저장소 밖에 둔다. 목록이 있으면 [금지어 검사 명령](../../AGENTS.md#확인)을 공개 후보에 실행한다.
 - 공개 전에 프로젝트 코드의 권리자와 [라이선스 문구](../../LICENSE), [외부 자산 고지](../../THIRD_PARTY_NOTICES.md)를 확인한다.
+
+## 플러그인 설치 확인
+
+런타임 판이 바뀌거나 매니페스트를 고치면 다시 확인한다. 기록은 [ADR 0021](../adr/0021-plugin-manifests-and-aw-location.md) 의 세션 확인 표와 런타임 어댑터 README 의 근거 칸에 남긴다.
+
+1. 사용자 설정(Claude Code `settings.json` · `plugins/installed_plugins.json` · `plugins/known_marketplaces.json`, Codex `config.toml`)을 임시 폴더에 백업한다.
+2. 임시 폴더에 Git 프로젝트를 만들고 profile 의 `paths` 를 그 아래로 정한다.
+3. 마켓플레이스를 등록하고 설치한다. Claude Code 는 `--scope project` 로 그 프로젝트에만 설치한다. Codex 는 사용자 단위로 설치된다.
+4. 그 프로젝트에서 `setup-project` 의 check 모드를 headless 세션으로 돌린다. 모델이 스킬 폴더에서 `<agent-workflow>` 를 정하고 `scripts/aw` 를 실행하는지 세션 기록에서 본다.
+5. Claude Code 는 `aw agents gen` 뒤 `aw-verify` 서브에이전트를 띄워, 도구 없이 미리 불러온 스킬 이름을 답하는지 본다.
+6. 플러그인과 마켓플레이스를 제거하고, 남은 캐시 폴더를 지우고, 설정 파일을 백업과 대조한다.
+
+로그인 정보가 없는 격리 설정 폴더(`CLAUDE_CONFIG_DIR` · `CODEX_HOME`)에서는 설치 · 스킬 목록 · `codex debug prompt-input` 까지만 확인할 수 있다.

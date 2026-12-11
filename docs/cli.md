@@ -20,7 +20,7 @@
 
 스킬 폴더의 절대 경로를 런타임이 어떻게 알려 주는지는 런타임 어댑터 README 에 쓴다([claude-code](../adapters/runtime/claude-code/README.md#스킬-폴더와-플러그인) · [codex](../adapters/runtime/codex/README.md#스킬-폴더와-플러그인)).
 
-플러그인으로 설치하면 `<agent-workflow>` 는 런타임의 캐시 폴더이고 플러그인 버전마다 바뀐다. 플러그인을 업데이트한 뒤에는 `setup-project update` 로 역할 정의와 훅을 다시 만든다.
+플러그인으로 설치하면 `<agent-workflow>` 는 런타임이 스킬을 읽는 폴더다. Codex 는 캐시 폴더라 플러그인 버전마다 바뀌고, Claude Code 는 로컬 폴더 마켓플레이스면 원본 체크아웃이다(런타임 어댑터 README). 플러그인을 업데이트한 뒤에는 `setup-project update` 로 역할 정의와 훅을 다시 맞춘다.
 
 ## 묶음과 연산
 

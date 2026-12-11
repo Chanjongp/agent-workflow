@@ -222,13 +222,14 @@ hooks:
 | --- | --- | --- |
 | 플러그인 매니페스트 | 저장소 루트의 `.claude-plugin/plugin.json`(이름 · 버전) · `.claude-plugin/marketplace.json`(`source: "./"`) | 실측(`claude plugin validate .` 통과, 경고는 author · 아이콘 없음) |
 | 설치 | `claude plugin marketplace add <저장소 경로 또는 Git>` → `claude plugin install agent-workflow@agent-workflow --scope project`. 범위는 `user` · `project` · `local` | 실측(격리 설정 폴더) |
-| 캐시 | 로컬 폴더 마켓플레이스도 `<설정 폴더>/plugins/cache/agent-workflow/agent-workflow/<버전>/` 에 저장소 전체를 복사한다. `scripts/` 도 들어 있다 | 실측 |
+| 캐시 | 로컬 폴더 마켓플레이스도 `<설정 폴더>/plugins/cache/agent-workflow/agent-workflow/<버전>/` 에 저장소 전체를 복사한다. `scripts/` 도 들어 있다. 그러나 스킬은 원본 폴더에서 읽는다(캐시 사본에 넣은 표지가 세션에 보이지 않았다). 제거해도 캐시 사본은 남는다 | 실측(실제 세션) |
 | 스킬 이름 | `agent-workflow:<스킬>`. 프로젝트 링크 설치는 접두사가 없다 | 실측(`claude plugin validate` · `details` 의 스킬 목록) |
-| 스킬 폴더 | 스킬을 부르면 본문 앞에 `Base directory for this skill: <경로>` 줄이 붙는다. 그 경로가 `<스킬 폴더>` 다 | 관측(링크 · 사용자 스킬). 플러그인 설치에서는 격리 환경에 로그인이 없어 세션을 띄우지 못해 실측하지 못했다 |
+| 스킬 폴더 | 스킬을 부르면 본문 앞에 `Base directory for this skill: <경로>` 줄이 붙는다. 그 경로가 `<스킬 폴더>` 다. 로컬 폴더 마켓플레이스에서는 원본 체크아웃의 `skills/<스킬>` 이다. 모델은 이 경로로 `aw` 를 찾아 실행했다 | 실측(실제 세션). Git 마켓플레이스는 미확인 |
 | 설치 기록 | `<설정 폴더>/plugins/installed_plugins.json`(설정 폴더는 `CLAUDE_CONFIG_DIR`, 없으면 `~/.claude`). `project` · `local` 범위는 `projectPath` 가 있다. 켜짐은 사용자 · 프로젝트 · 개인 `settings.json` 의 `enabledPlugins` | 실측. 읽는 코드는 `plugin.py` |
+| 역할 정의의 플러그인 스킬 | `skills:` 에 `agent-workflow:<스킬>` 을 쓰면 서브에이전트가 시작할 때 그 스킬을 불러온다 | 실측(실제 세션, `aw-verify`) |
 | 인계 훅의 스킬 이름 | `Skill` 도구 입력의 `skill` 과 슬래시 명령에서 마지막 `:` 뒤만 본다. 두 꼴 모두 `supervise` · `run-item` 으로 알아본다 | 구현 · 테스트 |
 
-- 플러그인 설치에서 `aw agents gen` 을 돌리면 훅이 캐시의 판 폴더를 가리킨다. 플러그인을 업데이트하면 판 폴더가 바뀌므로 `setup-project update` 로 다시 만든다.
+- 훅은 `aw agents gen` 을 돌린 `<agent-workflow>` 를 가리킨다. 로컬 폴더 마켓플레이스면 원본 체크아웃이라 업데이트해도 그대로다. 캐시를 가리키게 만든 경우(캐시의 `scripts/aw` 로 돌린 경우)에는 플러그인을 업데이트하면 판 폴더가 바뀌므로 `setup-project update` 로 다시 만든다.
 - 플러그인은 역할 정의 · 훅을 싣지 않는다(ADR 0019 의 6번). 매니페스트 루트에 `agents/` · `hooks/` 폴더를 두지 않는다.
 
 ## 인계 훅

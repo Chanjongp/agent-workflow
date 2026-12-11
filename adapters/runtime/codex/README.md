@@ -41,11 +41,11 @@
 | 설치 | `codex plugin marketplace add <저장소 경로>` → `codex plugin add agent-workflow@agent-workflow`. 범위 선택이 없어 사용자 단위로 모든 프로젝트에 쓰인다 | 실측(격리 `CODEX_HOME`) |
 | 캐시 | `<CODEX_HOME>/plugins/cache/agent-workflow/agent-workflow/<버전>/` 에 저장소 전체를 복사한다 | 실측 |
 | 스킬 이름 | `agent-workflow:<스킬>` | 실측(`codex debug prompt-input` 의 스킬 목록) |
-| 스킬 폴더 | 모델 입력의 스킬 목록이 스킬마다 `SKILL.md` 경로를 준다(뿌리 표 `rN` + 상대 경로). 그 파일의 폴더가 `<스킬 폴더>` 다 | 실측(`codex debug prompt-input`) |
+| 스킬 폴더 | 모델 입력의 스킬 목록이 스킬마다 `SKILL.md` 경로를 준다(뿌리 표 `rN` + 상대 경로). 그 파일의 폴더가 `<스킬 폴더>` 다. 플러그인 설치에서는 캐시 폴더이고, 모델은 그 경로로 `aw` 를 찾아 실행했다 | 실측(`codex debug prompt-input`, 실제 세션) |
 | 설치 기록 | `<CODEX_HOME>/config.toml` 의 `[plugins."agent-workflow@<마켓플레이스>"]` `enabled`(설정 폴더는 `CODEX_HOME`, 없으면 `~/.codex`) | 실측. 읽는 코드는 `plugin.py` |
 
 - Codex 플러그인은 사용자 단위라, 한 프로젝트라도 링크 설치를 쓰면 그 프로젝트에서 두 방식이 겹친다. 두 런타임을 같이 쓰는 사람은 체크아웃 링크 설치를 쓴다(ADR 0019 의 2번 표).
-- 실제 세션은 격리 환경에 로그인이 없어 띄우지 못했다. 스킬을 부른 뒤 모델이 `aw` 를 찾아 실행하는지는 확인하지 못했다.
+- 실제 세션(`codex exec -s read-only`)에서 `agent-workflow:setup-project` 의 check 모드가 캐시의 `scripts/aw` 로 끝까지 돌았다(2026-12-12). 제거하면 캐시에는 빈 폴더가 남았다.
 
 ## 가드 차이
 
