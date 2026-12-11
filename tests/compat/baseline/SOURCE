@@ -1,3 +1,2 @@
-ref = 3fc9422
-commit = 3fc94225871e35ba8b27e86f83165d83f9aa7387
-note = 공개 전 기준선. v0.1.0 태그 뒤 그 태그로 다시 만든다
+ref = v0.1.0
+commit = 4ef293f7168f9642f8a6004f96985f35fbfd5002
