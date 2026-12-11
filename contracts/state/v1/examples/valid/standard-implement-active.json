@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "key": "W-0004",
+  "route": "standard",
+  "stage": "implement",
+  "status": "active",
+  "created_at": "2026-12-09T09:40:00+09:00",
+  "updated_at": "2026-12-09T11:05:12+09:00",
+  "rollbacks": {"checks": 1, "review": 0, "verify": 0, "decision": 0},
+  "owner": {"run_key": "task-0007", "since": "2026-12-09T10:02:00+09:00"},
+  "item_id": "W-0004",
+  "item_title": "로그인 실패 안내 문구",
+  "workspace": "/work/sample/_worktrees/w-0004",
+  "branch": "task/w-0004-login-copy",
+  "work_dir": "/work/sample/w-0004-login-copy",
+  "plan_ref": "local:items/W-0004.records/0002.md",
+  "record_ids": {"item": ["0001", "0002"]},
+  "roles": {"analyze": "analyze-W-0004", "implement": "implement-W-0004-2"},
+  "sessions": [
+    {"id": "s-31ab", "runtime": "claude-code", "scope": "runner", "started_at": "2026-12-09T10:02:00+09:00"}
+  ],
+  "ledger": "/work/sample/w-0004-login-copy/ledger.md"
+}

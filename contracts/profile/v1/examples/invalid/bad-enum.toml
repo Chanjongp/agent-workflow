@@ -1,0 +1,6 @@
+# reason: delivery.ci_wait 는 snapshot · watch 중 하나다
+version = 1
+
+[delivery]
+kind = "pr"
+ci_wait = "poll"

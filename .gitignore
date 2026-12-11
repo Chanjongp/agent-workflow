@@ -1,0 +1,10 @@
+# 개인 환경 조사 기록은 로컬에만 둔다
+docs/research/
+
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
+!.env.example
+profile.local.toml

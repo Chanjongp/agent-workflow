@@ -1,0 +1,6 @@
+# reason: version 이 없다
+[project]
+name = "todo-app"
+
+[tracker]
+kind = "local"

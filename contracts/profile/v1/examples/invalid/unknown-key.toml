@@ -1,0 +1,5 @@
+# reason: 모르는 키(옛 이름 review_rounds_before_followup → limits.review_followup_round)
+version = 1
+
+[limits]
+review_rounds_before_followup = 3

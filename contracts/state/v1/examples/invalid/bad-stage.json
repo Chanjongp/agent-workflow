@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "key": "W-0004",
+  "route": "standard",
+  "stage": "decisions",
+  "status": "waiting",
+  "created_at": "2026-12-09T09:40:00+09:00",
+  "updated_at": "2026-12-09T09:41:00+09:00",
+  "rollbacks": {"checks": 0, "review": 0, "verify": 0, "decision": 0}
+}

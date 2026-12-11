@@ -1,0 +1,55 @@
+# reason: 역할 verify 의 허용표가 없다
+version = 1
+
+# 모든 역할에 공통으로 금지하는 행위. profile 로 풀 수 없다.
+[common]
+deny = ["tracker.write_direct", "vcs.branch", "state.write"]
+deny_commands = []
+
+# 역할 × 행위 허용표. allow 에 없는 행위는 금지다.
+# write_roots: fs.write 로 쓸 수 있는 곳(workspace · work_dir · tmp · capture_dir).
+[roles.analyze]
+allow = ["tracker.write", "vcs.read", "fs.write"]
+write_roots = ["work_dir", "tmp"]
+
+[roles.implement]
+allow = ["vcs.read", "vcs.add", "vcs.restore", "vcs.rm_mv_apply", "checks.run", "fs.write"]
+write_roots = ["workspace", "work_dir", "tmp"]
+
+[roles.ship]
+allow = ["tracker.write", "vcs.read", "vcs.add", "vcs.restore", "vcs.commit", "vcs.push",
+         "vcs.push_force_lease", "vcs.rebase", "fs.write"]
+write_roots = ["work_dir", "tmp"]
+
+# 트래커 쓰기 허용표: tracker/v1 쓰기 연산 → 그 연산을 쓸 수 있는 주체.
+# 여기에 없는 쓰기 연산은 아무도 쓰지 못한다. 읽기 연산은 모두에게 열려 있다.
+[tracker.write]
+create_item = ["analyze"]
+push_body = ["analyze", "ship", "verify"]
+check_ac = ["verify"]
+comment = ["analyze", "ship", "verify"]
+edit_comment = ["analyze", "ship", "verify"]
+create_change = ["ship"]
+link = ["ship"]
+set_status = ["supervisor"]
+merge = ["supervisor"]
+
+# 연산별 추가 제한.
+[tracker.limits]
+create_item = "once"            # 상태의 item_id 가 비어 있을 때 1건
+create_change = "once"          # 상태의 change_ref 가 비어 있을 때 1건
+push_body = "body-rules"        # [body] 규칙
+edit_comment = "own"            # 상태 record_ids 에 있는 기록만
+merge = "auto-merge-only"       # auto_merge.enabled 이고 조건을 모두 만족할 때만
+
+# 본문 수정 규칙에서 허용하는 변경. 원본과 비교해 이 밖의 변경이 있으면 종료 코드 4.
+[body]
+allowed_changes = ["marker-block", "ac-check", "decision-fill", "decision-row-add"]
+
+# 쓰기 래퍼 종료 코드. 계약이 정한 값이라 바꿀 수 없다.
+[exit_codes]
+ok = 0
+usage = 2
+conflict = 3
+out_of_scope = 4
+attach_partial = 5

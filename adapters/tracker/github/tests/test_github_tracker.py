@@ -1,0 +1,362 @@
+"""github 트래커 어댑터(tracker/v1 1단계) 테스트. 가짜 gh(fake_gh.py)를 AW_GH 로 가리킨다.
+
+모든 파일은 임시 폴더 안에 쓴다. 실제 gh · github 은 부르지 않는다.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from awf import REPO_ROOT, adapters, profile
+from awf.tracker_base import TrackerError, open_tracker
+from test_tracker_local import BODY
+
+GithubTracker = adapters.load("tracker", "github").GithubTracker
+
+AW = [sys.executable, str(REPO_ROOT / "scripts" / "aw.py")]
+FAKE = Path(__file__).with_name("fake_gh.py")
+PLAN = "<!-- aw:plan -->\n## 구현 계획\n\n- T-01 문구를 바꾼다\n"
+NEW_BLOCK = "\n<!-- aw:begin:ac -->\n- [ ] AC-03 버튼 색은 그대로다.\n<!-- aw:end:ac -->\n"
+
+
+class GithubTrackerTestBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.repo = root / "proj"
+        self.state_dir = root / "state"
+        self.work = root / "work"
+        (self.repo / ".agent-workflow").mkdir(parents=True)
+        (self.state_dir / "items").mkdir(parents=True)
+        self.profile_path = self.repo / ".agent-workflow" / "profile.toml"
+        self.profile_path.write_text(
+            f'version = 1\n[project]\nname = "todo"\n[paths]\nstate_dir = "{self.state_dir}"\n'
+            f'work_dir = "{self.work}/{{slug}}"\n[tracker]\nkind = "github"\nrepo = "o/r"\n', encoding="utf-8")
+        self.fake_state = root / "gh.json"
+        self.write_fake({
+            "login": "me",
+            "issues": {
+                "42": {"number": 42, "title": "완료 버튼 문구", "body": BODY, "state": "open", "state_reason": None,
+                       "labels": [{"name": "spec:SPEC-0001"}, {"name": "step:S1"}], "type": {"name": "Task"},
+                       "parent_issue_url": "https://api.github.com/repos/o/r/issues/40",
+                       "html_url": "https://github.com/o/r/issues/42"},
+                "43": {"number": 43, "title": "PR", "body": "", "state": "open", "labels": [],
+                       "pull_request": {"url": "x"}, "html_url": "https://github.com/o/r/pull/43"},
+            },
+            "comments": {},
+        })
+        self.env = mock.patch.dict(os.environ, {
+            "AW_PROFILE": str(self.profile_path), "AW_KEY": "",
+            "AW_GH": f"{sys.executable} {FAKE}", "FAKE_GH_STATE": str(self.fake_state)})
+        self.env.start()
+        self.prof = profile.load(self.profile_path)
+        self.t = open_tracker(self.prof)
+        self.set_state("42", item_id="42")
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def write_fake(self, data):
+        self.fake_state.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def fake(self):
+        return json.loads(self.fake_state.read_text(encoding="utf-8"))
+
+    def remote_body(self, n="42"):
+        return self.fake()["issues"][n]["body"]
+
+    def set_remote_body(self, body, n="42"):
+        st = self.fake()
+        st["issues"][n]["body"] = body
+        self.write_fake(st)
+
+    def add_remote_comment(self, body, user="someone", n="42"):
+        st = self.fake()
+        st["seq"] = st.get("seq", 9000) + 1
+        cid = str(st["seq"])
+        st["comments"][cid] = {"id": cid, "issue": n, "body": body, "user": user,
+                               "created_at": f"2026-12-11T00:00:{st['seq'] % 60:02d}Z",
+                               "html_url": f"https://github.com/o/r/issues/{n}#issuecomment-{cid}"}
+        self.write_fake(st)
+        return cid
+
+    def set_state(self, key, **fields):
+        data = {"version": 1, "key": key, "status": "active", "work_dir": str(self.work / key), **fields}
+        (self.state_dir / "items" / f"{key}.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def journal(self, key="42"):
+        p = self.state_dir / "tracker" / "journal" / f"{key}.jsonl"
+        return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
+
+    def assertTrackerError(self, code, error, fn, *a, **kw):
+        with self.assertRaises(TrackerError) as cm:
+            fn(*a, **kw)
+        self.assertEqual((cm.exception.code, cm.exception.error), (code, error), cm.exception.reason)
+        return cm.exception
+
+
+class ReadTest(GithubTrackerTestBase):
+    def test_open_tracker_picks_github(self):
+        self.assertIsInstance(self.t, GithubTracker)
+
+    def test_get_item_maps_fields(self):
+        item = self.t.get_item("42")
+        self.assertEqual(item["id"], "42")
+        self.assertEqual(item["kind"], "task")
+        self.assertEqual(item["status"], "open")
+        self.assertEqual(item["parent"], "40")
+        self.assertEqual((item["spec_ref"], item["step"]), ("SPEC-0001", "S1"))
+        self.assertTrue(item["updated_at"].startswith("sha256:"))
+        self.assertEqual(item["body"], BODY)
+
+    def test_closed_status(self):
+        st = self.fake()
+        st["issues"]["42"].update(state="closed", state_reason="not_planned")
+        self.write_fake(st)
+        self.assertEqual(self.t.get_item("42")["status"], "closed")
+
+    def test_pr_number_is_unsupported(self):
+        self.assertTrackerError(1, "unsupported", self.t.get_item, "43")
+
+    def test_missing_issue_is_not_found(self):
+        self.assertTrackerError(2, "not-found", self.t.get_item, "999")
+
+    def test_bad_id(self):
+        self.assertTrackerError(2, "bad-id", self.t.get_item, "W-0001")
+
+    def test_pull_writes_original_copy(self):
+        out = self.t.pull_body(rid="42", key="42")
+        md = Path(out["BODY"])
+        self.assertEqual(md, self.work / "42" / "pulled" / "item-42.md")
+        self.assertEqual(md.read_text(encoding="utf-8"), BODY)
+
+    def test_pull_record(self):
+        cid = self.add_remote_comment("hello")
+        out = self.t.pull_body(rid=cid, key="42", target="record")
+        self.assertTrue(out["BODY"].endswith(f"record-{cid}.md"))
+
+    def test_records_read_all_pages_in_order(self):
+        ids = [self.add_remote_comment(f"c{i}") for i in range(5)]
+        recs = self.t.list_records(rid="42", key="42")
+        self.assertEqual([r["id"] for r in recs], ids)
+        self.assertFalse(any(r["own"] for r in recs))
+        self.assertNotIn("body", recs[0])
+        self.assertIn("body", self.t.list_records(rid="42", full=True)[0])
+
+
+class PushTest(GithubTrackerTestBase):
+    def test_add_block(self):
+        self.t.pull_body(rid="42", key="42")
+        new = BODY + NEW_BLOCK
+        out = self.t.push_body(key="42", role="analyze", rid="42", body=new)
+        self.assertEqual(self.remote_body(), new)
+        self.assertEqual(out["UPDATED_AT"], self.t.get_item("42")["updated_at"])
+        self.assertEqual(self.journal()[-1]["op"], "push_body")
+        # 원본 사본이 새 본문으로 바뀌어 다음 push 의 기준이 된다
+        self.assertEqual((self.work / "42" / "pulled" / "item-42.md").read_text(encoding="utf-8"), new)
+
+    def test_human_line_change_is_rejected(self):
+        self.t.pull_body(rid="42", key="42")
+        bad = BODY.replace("사람이 남긴 메모: 문구는 짧게.", "사람이 남긴 메모: 지웠다.")
+        e = self.assertTrackerError(4, "body-guard", self.t.push_body, key="42", role="analyze", rid="42", body=bad)
+        self.assertTrue(e.extra.get("violations"))
+        self.assertEqual(self.remote_body(), BODY)
+
+    def test_remote_body_change_is_conflict(self):
+        self.t.pull_body(rid="42", key="42")
+        self.set_remote_body(BODY + "\n사람이 더 쓴 줄\n")
+        self.assertTrackerError(3, "conflict", self.t.push_body, key="42", role="analyze", rid="42",
+                                body=BODY + NEW_BLOCK)
+
+    def test_new_comment_is_not_conflict(self):
+        """갱신 표지가 본문 해시라 댓글이 늘어도 충돌이 아니다(updatedAt 을 쓰면 충돌이 된다)."""
+        self.t.pull_body(rid="42", key="42")
+        self.add_remote_comment("다른 사람 댓글")
+        self.t.push_body(key="42", role="analyze", rid="42", body=BODY + NEW_BLOCK)
+        self.assertEqual(self.remote_body(), BODY + NEW_BLOCK)
+
+    def test_push_without_pull(self):
+        self.assertTrackerError(2, "not-pulled", self.t.push_body, key="42", role="analyze", rid="42",
+                                body=BODY + NEW_BLOCK)
+
+    def test_other_key_item_is_rejected(self):
+        self.set_state("new-x", item_id="7")
+        self.assertTrackerError(4, "not-own-item", self.t.push_body, key="new-x", role="analyze", rid="42",
+                                body=BODY, work_dir=str(self.work / "x"))
+
+    def test_item_number_as_key_is_not_enough(self):
+        """키가 이슈 번호여도 상태 item_id 가 없으면 이 키의 항목이 아니다(사람 이슈를 지킨다)."""
+        st = self.fake()
+        st["issues"]["44"] = {**st["issues"]["42"], "number": 44, "html_url": "https://github.com/o/r/issues/44"}
+        self.write_fake(st)
+        self.t.pull_body(rid="44", key="44", work_dir=str(self.work / "44"))
+        self.assertTrackerError(4, "not-own-item", self.t.push_body, key="44", role="analyze", rid="44",
+                                body=BODY + NEW_BLOCK, work_dir=str(self.work / "44"))
+        self.assertTrackerError(4, "not-own-item", self.t.set_decision, key="44", role="analyze", item="44",
+                                qid="D-1", answer="1", source="x")
+        self.assertEqual(self.remote_body("44"), BODY)
+
+    def test_push_partial_attachment_is_recorded(self):
+        self.t.pull_body(rid="42", key="42")
+        new = BODY + "\n<!-- aw:begin:screen-draft -->\n![b](./gone.png)\n<!-- aw:end:screen-draft -->\n"
+        self.assertTrackerError(5, "attach-partial", self.t.push_body, key="42", role="analyze", rid="42",
+                                body=new, attachments=["./gone.png#b"], base_dir=self.tmp.name)
+        self.assertEqual(self.journal()[-1]["op"], "push_body")
+        # 원본 사본이 쓴 본문으로 바뀌어 다음 push 가 거짓 충돌이 되지 않는다
+        fixed = new.replace("![b](./gone.png)", "그림 없음")
+        self.t.push_body(key="42", role="analyze", rid="42", body=fixed)
+        self.assertEqual(self.remote_body(), fixed)
+
+    def test_role_not_allowed(self):
+        self.t.pull_body(rid="42", key="42")
+        self.assertTrackerError(4, "not-allowed", self.t.push_body, key="42", role="implement", rid="42",
+                                body=BODY + NEW_BLOCK)
+
+    def test_attachments_partial(self):
+        self.t.pull_body(rid="42", key="42")
+        cap = Path(self.tmp.name) / "caps"
+        cap.mkdir()
+        (cap / "sc01.png").write_bytes(b"\x89PNG\r\n")
+        new = BODY + ("\n<!-- aw:begin:screen-draft -->\n![a](./sc01.png)\n![b](./sc02.png)\n"
+                      "<!-- aw:end:screen-draft -->\n")
+        e = self.assertTrackerError(5, "attach-partial", self.t.push_body, key="42", role="analyze", rid="42",
+                                    body=new, attachments=["./sc01.png#a", "./sc02.png#b"], base_dir=str(cap))
+        self.assertEqual(e.extra["MISSING"], ["./sc02.png"])
+        remote = self.remote_body()
+        self.assertIn("user-attachments/assets/fake-1", remote)
+        self.assertIn("](./sc02.png)", remote)
+
+
+class RewriteTest(GithubTrackerTestBase):
+    def test_decide_fills_empty_cell(self):
+        out = self.t.set_decision(key="42", role="analyze", item="42", qid="D-1", answer="2", source="게이트 gate-0007")
+        self.assertEqual(out["DECISION"], "2 — 게이트 gate-0007")
+        self.assertIn("| 2 — 게이트 gate-0007 |", self.remote_body())
+        self.assertIn("사람이 남긴 메모: 문구는 짧게.", self.remote_body())
+        self.assertTrackerError(3, "decided", self.t.set_decision, key="42", role="analyze", item="42", qid="D-1",
+                                answer="1", source="x")
+
+    def test_decide_missing_row(self):
+        self.assertTrackerError(2, "not-found", self.t.set_decision, key="42", role="analyze", item="42",
+                                qid="D-9", answer="1", source="x")
+
+    def test_check_ac(self):
+        out = self.t.check_ac(key="42", role="verify", item="42", ids=["AC-01"])
+        self.assertEqual(out["CHECKED"], ["AC-01"])
+        self.assertIn("- [x] AC-01", self.remote_body())
+        self.assertTrackerError(3, "already-checked", self.t.check_ac, key="42", role="verify", item="42",
+                                ids=["AC-01"])
+
+    def test_check_ac_role(self):
+        self.assertTrackerError(4, "not-allowed", self.t.check_ac, key="42", role="analyze", item="42",
+                                ids=["AC-01"])
+
+
+class RecordTest(GithubTrackerTestBase):
+    def test_plan_record_and_edit(self):
+        out = self.t.comment(key="42", role="analyze", rid="42", body=PLAN)
+        rec = out["RECORD"]
+        self.assertTrue(out["LOCATION"].endswith(f"#issuecomment-{rec}"))
+        self.assertEqual(self.journal()[-1], {**self.journal()[-1], "op": "comment", "id": rec})
+        recs = self.t.list_records(rid="42", key="42")
+        plan = [r for r in recs if r["first_line"] == "<!-- aw:plan -->"]
+        self.assertEqual([(r["id"], r["own"]) for r in plan], [(rec, True)])
+        self.t.edit_comment(key="42", role="analyze", record=rec, body=PLAN + "- T-02 테스트\n")
+        self.assertTrue(self.fake()["comments"][rec]["body"].endswith("- T-02 테스트\n"))
+        patch = [c for c in self.fake()["calls"] if c[:3] == ["api", "-X", "PATCH"]]
+        self.assertTrue(patch and patch[-1][3] == "-F" and patch[-1][4].startswith("body=@"))
+
+    def test_edit_other_record_is_rejected(self):
+        cid = self.add_remote_comment("남의 댓글")
+        self.assertTrackerError(4, "not-own-record", self.t.edit_comment, key="42", role="analyze", record=cid,
+                                body="x")
+        self.assertEqual(self.fake()["comments"][cid]["body"], "남의 댓글")
+
+    def test_record_in_state_is_own(self):
+        cid = self.add_remote_comment("예전 계획", user="me")
+        self.set_state("42", item_id="42", record_ids={"plan": [cid]})
+        self.t.edit_comment(key="42", role="analyze", record=cid, body="새 계획")
+        self.assertEqual(self.fake()["comments"][cid]["body"], "새 계획")
+
+    def test_edit_with_attachment_is_refused(self):
+        """--edit-last 는 확인과 고치기 사이에 달린 같은 계정의 댓글을 덮을 수 있어 1단계는 거부한다."""
+        rec = self.t.comment(key="42", role="analyze", rid="42", body=PLAN)["RECORD"]
+        self.assertTrackerError(4, "attach-edit-unsupported", self.t.edit_comment, key="42", role="analyze",
+                                record=rec, body=PLAN, attachments=["./p.png#p"])
+        self.assertFalse(any("--edit-last" in c for c in self.fake()["calls"]))
+
+    def test_comment_partial_attachment_keeps_record(self):
+        """gh 는 첨부 일부가 실패해도 댓글을 달고 0 이 아닌 코드로 끝난다. 기록 ID 를 잃지 않고 5 를 낸다."""
+        cap = Path(self.tmp.name)
+        (cap / "ok.png").write_bytes(b"\x89PNG\r\n")
+        e = self.assertTrackerError(5, "attach-partial", self.t.comment, key="42", role="analyze", rid="42",
+                                    body="![a](./ok.png)\n![b](./gone.png)\n",
+                                    attachments=["./ok.png#a", "./gone.png#b"], base_dir=str(cap))
+        rec = e.extra["RECORD"]
+        self.assertEqual(e.extra["MISSING"], ["./gone.png"])
+        self.assertEqual(self.journal()[-1]["id"], rec)
+        self.t.edit_comment(key="42", role="analyze", record=rec, body="![a](https://x/a.png)\n")
+        self.assertEqual(self.fake()["comments"][rec]["body"], "![a](https://x/a.png)\n")
+
+    def test_comment_on_pr_is_unsupported(self):
+        self.assertTrackerError(1, "unsupported", self.t.comment, key="42", role="ship", rid="43", body="x")
+
+    def test_set_status_is_unsupported_mark(self):
+        self.assertEqual(self.t.set_status(key="42", role="supervisor", item="42", status="in_progress"),
+                         {"MARK": "unsupported"})
+        self.assertTrackerError(4, "not-allowed", self.t.set_status, key="42", role="analyze", item="42",
+                                status="in_progress")
+
+
+class CliTest(GithubTrackerTestBase):
+    def aw(self, *args):
+        return subprocess.run([*AW, "tracker", *args], capture_output=True, text=True, cwd=self.tmp.name,
+                              env=dict(os.environ))
+
+    def test_pull_push_decide_comment(self):
+        edit = Path(self.tmp.name) / "edit.md"
+        r = self.aw("pull", "42", "--out", str(edit))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        edit.write_text(edit.read_text(encoding="utf-8") + NEW_BLOCK, encoding="utf-8")
+        r = self.aw("push", "42", str(edit), "--role", "analyze")  # 키를 주지 않으면 항목 번호가 키다
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.aw("decide", "42", "D-1", "2", "--source", "게이트")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        plan = Path(self.tmp.name) / "plan.md"
+        plan.write_text(PLAN, encoding="utf-8")
+        r = self.aw("comment", "42", str(plan), "--role", "analyze")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("RECORD=", r.stdout)
+        r = self.aw("show", "42")
+        self.assertEqual(json.loads(r.stdout)["id"], "42")
+
+    def test_conflict_exit_code(self):
+        edit = Path(self.tmp.name) / "edit.md"
+        self.aw("pull", "42", "--out", str(edit))
+        self.set_remote_body(BODY + "\n사람 줄\n")
+        r = self.aw("push", "42", str(edit), "--role", "analyze")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("ERROR=conflict", r.stdout)
+
+    def test_cli_without_key_on_foreign_issue(self):
+        st = self.fake()
+        st["issues"]["44"] = {**st["issues"]["42"], "number": 44}
+        self.write_fake(st)
+        r = self.aw("decide", "44", "D-1", "1")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("ERROR=not-own-item", r.stdout)
+
+    def test_unsupported_exit_code(self):
+        r = self.aw("change-status", "43")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("ERROR=unsupported", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

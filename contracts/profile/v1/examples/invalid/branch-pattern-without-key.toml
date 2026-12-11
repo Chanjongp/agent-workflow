@@ -1,0 +1,5 @@
+# reason: 브랜치 꼴에 {key} 가 없어 작업 항목끼리 브랜치가 겹칠 수 있다
+version = 1
+
+[vcs]
+branch_pattern = "feature/{slug}"

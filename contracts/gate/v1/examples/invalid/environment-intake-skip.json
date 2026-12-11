@@ -1,0 +1,13 @@
+{
+  "id": "gate-0015",
+  "kind": "environment",
+  "source": "supervisor",
+  "item": "W-0022",
+  "stage": "align",
+  "task": "task-0023",
+  "question": "environment W-0022 align — 머지 전 정렬에서 코드 충돌을 사람이 풀기로 했다. 사람이 풀어야 이어 갑니다.",
+  "options": ["fix-myself", "skip", "abort"],
+  "context": "align-conflict",
+  "created_at": "2026-12-09T16:10:00+09:00",
+  "status": "pending"
+}

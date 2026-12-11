@@ -1,0 +1,35 @@
+{
+  "$comment": "gate/v1 레코드 — 사람이 판정할 질문 하나. 키워드는 scripts/awf/schema.py 부분집합만 쓴다. 종류별 규칙(고정 선택지 · source · 질문문 머리)과 카드 검사는 scripts/awf/contracts/gate.py 가 한다.",
+  "type": "object",
+  "required": ["id", "kind", "source", "item", "stage", "question", "options", "created_at", "status"],
+  "additionalProperties": false,
+  "$defs": {
+    "str": {"type": "string", "minLength": 1},
+    "time": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})$"},
+    "nulltime": {"oneOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]}
+  },
+  "properties": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"},
+    "kind": {"enum": ["decision", "input", "review", "design", "verify-skip", "rollback-limit", "align-conflict", "handoff-limit",
+                      "environment", "stall", "approval", "security", "merge", "ui-pick", "ui-capture"]},
+    "source": {"enum": ["worker", "supervisor"]},
+    "item": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},
+    "stage": {"enum": ["intake", "analyze", "approval", "workspace", "implement", "checks", "ship", "verify", "security", "align", "merge", "done"]},
+    "qid": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"},
+    "question_id": {"type": "string", "pattern": "^(D-[0-9]+|Q-[0-9]+|R-[0-9]+|DESIGN)$"},
+    "task": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"},
+    "question": {"$ref": "#/$defs/str"},
+    "options": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"$ref": "#/$defs/str"}},
+    "recommend": {"type": "integer", "minimum": 1, "maximum": 4},
+    "outcomes": {"type": "array", "items": {"$ref": "#/$defs/str"}},
+    "card": {"oneOf": [{"$ref": "#/$defs/str"}, {"type": "null"}]},
+    "due": {"oneOf": [{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, {"type": "null"}]},
+    "round": {"type": "integer", "minimum": 1},
+    "context": {"enum": ["intake", "stage", "align-conflict"]},
+    "created_at": {"$ref": "#/$defs/time"},
+    "status": {"enum": ["pending", "resolved"]},
+    "resolution": {"oneOf": [{"$ref": "#/$defs/str"}, {"type": "null"}]},
+    "resolved_at": {"$ref": "#/$defs/nulltime"},
+    "answered_at": {"$ref": "#/$defs/nulltime"}
+  }
+}

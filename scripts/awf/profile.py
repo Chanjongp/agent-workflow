@@ -1,0 +1,251 @@
+"""프로젝트 설정(profile/v1)을 읽고 기본값을 채운다.
+
+찾는 순서: 인자로 받은 경로 → 환경변수 AW_PROFILE → <프로젝트 루트>/.agent-workflow/profile.toml.
+
+개인 덮어쓰기(profile.local.toml)는 팀 profile 위에 합친다. 낮은 쪽부터:
+메인 체크아웃의 .agent-workflow/profile.local.toml → 찾은 profile 옆의 profile.local.toml → 환경변수 AW_PROFILE_LOCAL.
+개인 파일에는 LOCAL_SECTIONS 의 키만 쓴다.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import string
+import subprocess
+import tomllib
+from pathlib import Path
+
+from . import REPO_ROOT
+from .schema import validate
+
+TOOL = "agent-workflow"
+PROFILE_RELPATH = Path(".agent-workflow") / "profile.toml"
+LOCAL_NAME = "profile.local.toml"
+LOCAL_ENV = "AW_PROFILE_LOCAL"
+# 개인이 바꿔도 다른 사람의 결과 · 팀 정책에 닿지 않는 키만 연다.
+LOCAL_SECTIONS = ("models", "efforts", "paths", "limits", "orchestrator", "runtime", "time", "gates")
+
+DEFAULTS: dict = {
+    "version": 1,
+    "project": {"name": ""},
+    "paths": {
+        "knowledge_dir": "~/notes/{project}",
+        "work_dir": "~/work/{project}/{slug}",
+        "state_dir": "~/.local/state/{tool}/{project}",
+        "specs_dir": "{knowledge_dir}/specs",
+        "adr_dir": "{knowledge_dir}/adr",
+        "cir_dir": "{knowledge_dir}/cir",
+        "worktree_root": "~/work/{project}/_worktrees",
+    },
+    "tracker": {"kind": "local", "hierarchy": ["feature", "task"]},
+    "orchestrator": {"kind": "inline"},
+    "runtime": {"targets": ["claude-code"]},
+    "stages": {"list": ["analyze", "implement", "ship", "verify"]},
+    "delivery": {"kind": "pr", "ci_wait": "snapshot"},
+    "verify": {"kind": "cli", "mask_before_capture": True},
+    "checks": [],
+    "commands": {},
+    "hooks": {"post_change": []},
+    "implement": {"blocker_patterns": ["TODO", "FIXME", "XXX", ".skip(", ".only("]},
+    "routes": {"risk_areas": ["schema", "auth", "pii", "external-call", "api-contract"]},
+    "merge": {"method": "rebase", "derived_paths": [], "regenerate": ""},
+    "auto_merge": {"enabled": False, "safe_paths": []},
+    "security": {"checklist": "", "escalation": ""},
+    "models": {"deep": {}, "standard": {}},
+    "efforts": {},
+    "limits": {
+        "judgment_slots": 5,
+        "handoff_context_pct": 40,
+        "subagent_handoff_tokens": 200000,
+        "rollback_max": 2,
+        "review_auto_triage": True,
+        "review_followup_round": 3,
+        "one_orchestrator_per_repo": True,
+        "report_max_lines": 40,
+        "handoff_max_per_stage_round": 3,
+        "handoff_chain_guard_minutes": 20,
+        "handoff_check_every": 5,
+        "handoff_remind_every": 10,
+        "gate_stale_days": 2,
+        "stall_grace_min": 20,
+        "ask_grace_min": 10,
+        "watch_interval_s": 300,
+        "watch_max_min": 115,
+        "split_files": 12,
+    },
+    "gates": {"due_soon_days": 1},
+    "time": {"zone": "local"},
+    "vcs": {"base_branch": "main", "remote": "origin", "branch_pattern": "{kind}/{key}-{slug}"},
+    "guard": {"policy": "", "deny_commands": []},
+    "style": {"pack": "ko-ste-lite", "product_copy": False, "product_ux_doc": ""},
+}
+
+BRANCH_FIELDS = {"kind", "key", "slug"}
+
+
+class ProfileError(ValueError):
+    pass
+
+
+def _merge(base: dict, override: dict) -> dict:
+    out = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def schema() -> dict:
+    path = REPO_ROOT / "contracts" / "profile" / "v1" / "schema.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def check(raw: dict) -> list[str]:
+    """사용자가 쓴 profile(기본값을 채우기 전)을 계약에 비춰 검사한다."""
+    errors = validate(raw, schema())
+    if raw.get("version") != 1:
+        errors.append("$.version: profile/v1 은 version = 1 이어야 한다")
+    vcs = raw.get("vcs")
+    if isinstance(vcs, dict) and isinstance(vcs.get("branch_pattern"), str):
+        errors += _branch_pattern_errors(vcs["branch_pattern"])
+    return errors
+
+
+def _branch_pattern_errors(pattern: str) -> list[str]:
+    try:
+        fields = {f for _, f, _, _ in string.Formatter().parse(pattern) if f is not None}
+    except ValueError as exc:
+        return [f"$.vcs.branch_pattern: 자리표시자를 읽지 못했다({exc})"]
+    errors = []
+    if fields - BRANCH_FIELDS:
+        errors.append(f"$.vcs.branch_pattern: 모르는 자리표시자 {sorted(fields - BRANCH_FIELDS)}(쓸 수 있는 것 {sorted(BRANCH_FIELDS)})")
+    if "key" not in fields:
+        errors.append("$.vcs.branch_pattern: 작업 항목마다 브랜치가 달라야 하므로 {key} 를 넣는다")
+    return errors
+
+
+def find(explicit: str | os.PathLike | None = None, start: Path | None = None) -> Path:
+    if explicit:
+        return Path(explicit).expanduser()
+    if os.environ.get("AW_PROFILE"):
+        return Path(os.environ["AW_PROFILE"]).expanduser()
+    here = (start or Path.cwd()).resolve()
+    for folder in (here, *here.parents):
+        candidate = folder / PROFILE_RELPATH
+        if candidate.exists():
+            return candidate
+    raise ProfileError(f"{PROFILE_RELPATH} 를 찾지 못했다(AW_PROFILE 로 지정할 수 있다)")
+
+
+def _main_checkout(start: Path) -> Path | None:
+    """start 가 속한 저장소의 메인 체크아웃. 워크트리 · 서브모듈이어도 메인을 돌려준다. 없으면 None."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+    def git(*args: str) -> str | None:
+        try:
+            out = subprocess.run(["git", "-C", str(start), *args], capture_output=True, text=True,
+                                 timeout=10, env=env)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return out.stdout if out.returncode == 0 else None
+
+    listing = git("worktree", "list", "--porcelain")
+    first = listing.split("\n\n", 1)[0].splitlines() if listing else []
+    if not first or not first[0].startswith("worktree ") or "bare" in first[1:]:
+        return None
+    main = Path(first[0][len("worktree "):])
+    if (main / ".git").exists():
+        return main
+    # 서브모듈은 첫 줄에 체크아웃 대신 .git/modules/<이름> 이 나온다. 지금 체크아웃의 최상위로 대신한다
+    top = git("rev-parse", "--show-toplevel")
+    return Path(top.strip()) if top and top.strip() else None
+
+
+def find_local(profile_path: Path) -> list[Path]:
+    """합칠 개인 덮어쓰기 파일. 낮은 우선순위부터. AW_PROFILE_LOCAL 이 가리키는 파일이 없으면 오류."""
+    explicit = None
+    if os.environ.get(LOCAL_ENV):
+        explicit = Path(os.environ[LOCAL_ENV]).expanduser()
+        if not explicit.is_file():
+            raise ProfileError(f"{LOCAL_ENV} 가 가리키는 개인 profile 파일이 없다: {explicit}")
+    candidates = [profile_path.parent / LOCAL_NAME]
+    main = _main_checkout(profile_path.parent.parent) if profile_path.parent.is_dir() else None
+    if main:
+        candidates.insert(0, main / PROFILE_RELPATH.parent / LOCAL_NAME)
+    found: list[Path] = []
+    for candidate in candidates:
+        if not candidate.is_file() or any(candidate.samefile(f) for f in found):
+            continue
+        if explicit is not None and candidate.samefile(explicit):
+            continue
+        found.append(candidate)
+    if explicit is not None:
+        found.append(explicit)
+    return found
+
+
+def check_local(raw: dict) -> list[str]:
+    """개인 덮어쓰기 파일에 팀 정책 키가 있는지 검사한다. 값 꼴은 합친 뒤 check() 가 본다."""
+    return [f"$.{key}: 개인 profile 에는 쓸 수 없다(쓸 수 있는 것: {', '.join(LOCAL_SECTIONS)})"
+            for key in raw if key not in LOCAL_SECTIONS]
+
+
+def apply_local(raw: dict, local_raw: dict) -> dict:
+    """팀 profile 위에 개인 덮어쓰기를 합친다. LOCAL_SECTIONS 밖의 키는 버린다."""
+    return _merge(raw, {k: v for k, v in local_raw.items() if k in LOCAL_SECTIONS})
+
+
+def read_local(path: Path) -> dict:
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        raise ProfileError(f"개인 profile 을 읽지 못했다({path}): {exc}") from exc
+
+
+def load(explicit: str | os.PathLike | None = None, *, slug: str = "_", strict: bool = True) -> dict:
+    path = find(explicit)
+    raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    local_paths = find_local(path)
+    errors: list[str] = []
+    for local in local_paths:
+        local_raw = read_local(local)
+        errors += [f"{local}: {e}" for e in check_local(local_raw)]
+        raw = apply_local(raw, local_raw)
+    if strict:
+        errors += check(raw)
+    if strict and errors:
+        raise ProfileError("profile 검사 실패:\n" + "\n".join(errors))
+    prof = _merge(DEFAULTS, raw)
+    prof["_path"] = str(path)
+    prof["_local_paths"] = [str(p) for p in local_paths]
+    prof["_project_root"] = str(path.parent.parent)
+    if not prof["project"]["name"]:
+        prof["project"]["name"] = path.parent.parent.name
+    prof["paths"] = expand_paths(prof, slug=slug)
+    return prof
+
+
+def expand_paths(prof: dict, *, slug: str = "_") -> dict:
+    """{project} · {slug} · {tool} · {knowledge_dir} 자리표시자와 ~ 를 펼친다."""
+    values = {"project": prof["project"]["name"], "slug": slug, "tool": TOOL}
+    paths = dict(prof["paths"])
+    for key in ("knowledge_dir", "work_dir", "state_dir", "worktree_root"):
+        paths[key] = str(Path(paths[key].format(**values)).expanduser())
+    values["knowledge_dir"] = paths["knowledge_dir"]
+    for key in ("specs_dir", "adr_dir", "cir_dir"):
+        paths[key] = str(Path(paths[key].format(**values)).expanduser())
+    return paths
+
+
+def model_for(prof: dict, tier: str, runtime: str) -> str | None:
+    """역할 등급(deep · standard) → 런타임별 모델 이름. 정하지 않았으면 None(런타임 기본값)."""
+    return prof.get("models", {}).get(tier, {}).get(runtime)
+
+
+def effort_for(prof: dict, role: str, runtime: str) -> str | None:
+    """역할 이름 → 런타임별 노력 수준. 정하지 않았으면 None(런타임 기본값 · 띄운 세션을 따른다)."""
+    return prof.get("efforts", {}).get(role, {}).get(runtime)

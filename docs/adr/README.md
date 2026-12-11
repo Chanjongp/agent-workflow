@@ -1,0 +1,25 @@
+# 이 저장소의 설계 결정(ADR)
+
+| 번호 | 제목 | 상태 |
+| --- | --- | --- |
+| [0001](0001-scope-one-executable-path.md) | 실행 경로 하나만 구현한다 | 일부 대체됨(→ 0013) |
+| [0002](0002-korean-docs-ascii-markers.md) | 문서는 한국어, 계약 표지는 ASCII | 승인 |
+| [0003](0003-single-knowledge-dir.md) | 지식 저장소는 `knowledge_dir` 하나 | 승인 |
+| [0004](0004-toml-profile.md) | 프로젝트 설정은 TOML | 승인 |
+| [0005](0005-agents-md-entry.md) | 진입 문서는 AGENTS.md | 승인 |
+| [0006](0006-stdlib-validators.md) | 검증기는 표준 라이브러리 Python | 승인 |
+| [0007](0007-ui-design-route-later.md) | UI 디자인 경로는 v2 | 승인 |
+| [0008](0008-state-keyed-by-work-item.md) | 상태는 작업 항목 ID 로 찾는다 | 승인 |
+| [0009](0009-change-without-work-item.md) | 작업 항목 없이도 전달물을 만든다 | 승인 |
+| [0010](0010-change-intent-records.md) | L5 기록은 ADR 과 변경 의도 기록(CIR) 두 가지 | 승인 |
+| [0011](0011-personal-profile-override.md) | 개인 값은 profile.local.toml 로 덮어쓴다 | 승인 |
+| [0013](0013-orca-orchestrator.md) | orca 오케스트레이터 어댑터를 구현한다 | 승인 |
+| [0014](0014-orca-board-plugin.md) | orca 보드 플러그인을 저장소 안 `.orca-plugin/` 에 둔다 | 승인 |
+| [0015](0015-github-tracker-write-adapter.md) | github 트래커 쓰기 어댑터 1단계를 구현한다 | 승인 |
+| [0016](0016-handoff-hook.md) | 인계 측정을 런타임 훅으로 강제한다 | 승인 |
+| [0017](0017-screen-draft-earlier.md) | 화면 초안 대조를 implement · review 로 앞당긴다 | 승인 |
+| [0018](0018-public-board-preparation.md) | Orca 보드 공개 준비와 첫 실행 범위를 정한다 | 승인 |
+
+0012 는 비어 있는 번호다.
+
+형식: 맥락 → 결정 → 결과 → 검토한 대안. 결정을 바꿀 때는 새 ADR 을 쓰고 옛 ADR 의 상태를 `대체됨(→ 번호)` 으로 바꾼다.

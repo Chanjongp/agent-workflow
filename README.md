@@ -1,0 +1,101 @@
+# agent-workflow
+
+**Agent Workflow Board**는 Orca에서 Run · 워커 · 판정 대기 게이트를 보고, 작업 항목이 어느 단계에 있는지 확인하는 플러그인이다. 계층형 에이전트 워크플로와 보드가 같은 설정과 상태 계약을 쓴다.
+
+## Orca 보드 사용하기
+
+[설치와 샘플 열기](.orca-plugin/README.md#설치와-샘플-열기)의 순서대로 폴더에서 플러그인을 설치하고 합성 데이터가 담긴 보드를 열 수 있다. 샘플은 Orca 데스크톱 · Orca CLI · Python 3.11 이상으로 실행한다.
+
+## 에이전트 워크플로
+
+사람의 요청 하나를 설계 → 계획 → 구현 → 전달 → 검증 → 머지까지 잇는다. 프로젝트마다 다른 설정과 도구는 profile과 어댑터로 연결한다.
+
+![계층 그림](docs/diagrams/layers.png)
+
+## 한눈에 보기
+
+| 계층 | 하는 일 | 스킬 |
+| --- | --- | --- |
+| L1 설계 | 설계가 필요한지 판정하고, 외부 설계 산출물을 명세(`spec/v1`)로 바꿔 번호를 붙인다 | `design-intake` |
+| L2 계획 | 명세의 단계를 작업 항목(`work-item/v1`)으로 나눈다 | `plan-decompose` |
+| L3 실행 러너 | 작업 항목 하나의 단계를 잇는다: 상태 · 되돌림 · 검사 게이트 · 리뷰 자동 판정 · 머지 전 정렬 | `run-item` |
+| L3a 단계 역할 | 한 단계만 한다: analyze · implement · ship · verify | `stage-*` + `roles/` |
+| L4 감독 | 경로 · 판단 슬롯 · 게이트 인박스 · 승인 · 보안 · 머지 · 인계 · 생존 감시 | `supervise` |
+| L5 기록 | ADR(구조 결정) · CIR(변경 의도) 판정과 번호, 명세와 코드의 어긋남(drift) 판정 | `record-adr` · `record-cir` · `record-drift` |
+
+- 사람은 **결정 · 구현 승인 · 보안 확인 · 머지**에서만 개입한다.
+- 계층 사이는 대화가 아니라 **계약 16개**로 넘긴다([contracts/README.md](contracts/README.md)).
+- 프로젝트마다 다른 값은 `profile/v1` 하나에 모은다(`.agent-workflow/profile.toml`).
+- 도구마다 다른 기능은 어댑터 뒤에 둔다.
+
+## 읽는 순서
+
+1. [docs/overview.md](docs/overview.md) — 계층 · 경로 · 한 작업 항목의 흐름 · 가로 공통 규칙 · 리뷰 자동 판정 · 머지 전 정렬
+2. [contracts/README.md](contracts/README.md) — 계약 16개 색인
+3. [skills/supervise/SKILL.md](skills/supervise/SKILL.md) → [skills/run-item/SKILL.md](skills/run-item/SKILL.md) → `skills/stage-*` — 실제 절차
+4. [docs/cli.md](docs/cli.md) — 스킬이 부르는 결정적 명령(`aw`)
+5. [docs/adr/](docs/adr/README.md) — 이 저장소의 설계 결정
+
+## 최소 구성
+
+계약 16개를 다 알아야 쓰는 것은 아니다. 작업 항목 하나를 사람이 지켜보며 돌리는 최소 구성은 계약 6개다.
+
+`profile` → `work-item` → `role-input` → `stage-report` → `state` → `ledger`
+
+설계 층(`spec`), 게이트 인박스(`gate` · `dispatch` · `backend`), 인계(`handoff`)는 규모가 커질 때 더한다.
+
+## 구현 범위
+
+| 종류 | 구현 | 문서(대응표)만 |
+| --- | --- | --- |
+| 오케스트레이터 | `inline` — 같은 세션이 감독 · 러너, 역할은 서브에이전트. `orca` — 러너를 따로 워커 세션으로 띄운다([ADR 0013](docs/adr/0013-orca-orchestrator.md)) | — |
+| 런타임 | `claude-code` — 역할 정의 생성, 컨텍스트 사용률, 쓰기 가드 훅 | `codex` |
+| 트래커 | `local` — 작업 항목 · 기록 · 전달물을 마크다운 파일과 로컬 Git으로 관리. `github` — 기존 이슈의 분석 기록 · 결정 · 수용 기준 갱신을 지원 | [GitHub의 나머지 연산](adapters/tracker/github/README.md#1단계-구현-범위) |
+| 설계 원본 | `egm` · `markdown-prd` 변환기 | — |
+
+UI 디자인 경로(시안 여러 개 → 채택 → 캡처 확인)는 v2 다([ADR 0007](docs/adr/0007-ui-design-route-later.md)).
+
+## 워크플로 연결하기
+
+Python 3.11 이상과 Git이 필요하다. 아래 예시는 Claude Code 런타임을 사용한다. 저장소 루트에서 `project_dir`을 사용할 프로젝트 경로로 정한다.
+
+```sh
+export AW_HOME="$PWD"
+project_dir=/path/to/project
+# 기존 profile이 없는 프로젝트에 설정 예시를 복사한다.
+cp -Rn examples/sample-project/.agent-workflow "$project_dir/"
+python3.11 scripts/link-skills.py "$project_dir" --runtime claude-code
+python3.11 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" agents gen --runtime claude-code --target "$project_dir"
+python3.11 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" profile check
+```
+
+그다음 대상 프로젝트에서 Claude Code 를 열고 `supervise` 스킬로 요청을 넘긴다. 작업 항목 하나만 돌릴 때는 `run-item` 스킬을 쓴다.
+
+## 확인
+
+```sh
+python3.11 -m unittest discover -s tests
+python3.11 scripts/validate.py state examples/sample-board/state/items/W-0001.json
+```
+
+[검증 가이드](docs/verification/README.md)에서 샘플 보드와 플러그인 검사 절차를 확인한다.
+
+## 폴더
+
+| 폴더 | 담는 것 |
+| --- | --- |
+| `contracts/` | 계약 문서 · 정상/위반 예시 · schema |
+| `skills/` | 계층 스킬 11개(Agent Skills 형식) |
+| `roles/` | 단계 역할 정의 4개(런타임 중립) |
+| `adapters/` | 오케스트레이터 · 런타임 · 트래커 · 설계 원본 어댑터 |
+| `styles/` | style pack(`ko-ste-lite` 기본, `plain-en`) |
+| `templates/` | 명세 · ADR · CIR · 작업 항목 템플릿 |
+| `scripts/` | `aw` CLI 와 `awf` 패키지(표준 라이브러리 Python 3.11) |
+| `examples/sample-project/` | 종단 확인용 작은 프로젝트와 시나리오 입력 |
+| `examples/sample-board/` | 계정이나 Run 없이 열어 볼 수 있는 보드와 합성 상태 |
+| `docs/` | 개요 · CLI · ADR · 조사 · 검증 기록 · 그림 |
+| `.orca-plugin/` | orca 보드 플러그인(Run · 워커 · 게이트, 작업 항목별 층). profile 로 대상 프로젝트를 정한다([ADR 0014](docs/adr/0014-orca-board-plugin.md)) |
+
+## 라이선스
+
+[MIT](LICENSE) 조건으로 배포한다. 그림에 포함된 외부 자산의 조건은 [외부 자산 고지](THIRD_PARTY_NOTICES.md)에 모아 두었다.

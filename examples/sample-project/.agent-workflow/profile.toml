@@ -1,0 +1,50 @@
+# sample-project 의 agent-workflow 설정 (profile/v1)
+version = 1
+
+[project]
+name = "sample-project"
+
+[paths]
+# 시나리오 실행기는 AW_SANDBOX 아래로 바꿔 쓴다(scripts 가 아니라 사람이 정하는 값).
+knowledge_dir = "~/.local/share/agent-workflow-sample/knowledge"
+work_dir = "~/.local/share/agent-workflow-sample/work/{slug}"
+state_dir = "~/.local/share/agent-workflow-sample/state"
+
+[tracker]
+kind = "local"
+hierarchy = ["feature", "task"]
+
+[orchestrator]
+kind = "inline"
+
+[runtime]
+targets = ["claude-code"]
+
+[delivery]
+kind = "pr"
+
+[verify]
+kind = "cli"
+mask_before_capture = true
+
+[[checks]]
+name = "unit"
+when = "src/**/*.py"
+run = "python3 -m unittest discover -s tests"
+required = true
+
+[[checks]]
+name = "unit-tests-changed"
+when = "tests/**/*.py"
+run = "python3 -m unittest discover -s tests"
+required = true
+
+[routes]
+risk_areas = ["storage-format", "pii"]
+
+[limits]
+judgment_slots = 2
+rollback_max = 2
+
+[style]
+pack = "ko-ste-lite"

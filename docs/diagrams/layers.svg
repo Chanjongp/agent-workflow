@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 680" width="1000" height="680" font-family="-apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+  <title>agent-workflow 계층 그림</title>
+  <style>
+    .bg { fill: #ffffff; }
+    .box { fill: #f4f6fa; stroke: #4a5a78; stroke-width: 1.4; }
+    .layer { fill: #e8eefc; stroke: #3557b7; stroke-width: 1.6; }
+    .role { fill: #eef8f0; stroke: #2f7d45; stroke-width: 1.4; }
+    .human { fill: #fff4e5; stroke: #b86e00; stroke-width: 1.6; }
+    .adapter { fill: #f7f0fb; stroke: #7a4a9a; stroke-width: 1.2; stroke-dasharray: 4 3; }
+    .band { fill: #f2f2f2; stroke: #8a8a8a; stroke-width: 1; }
+    .t { fill: #1c2433; font-size: 14px; }
+    .tb { fill: #1c2433; font-size: 15px; font-weight: 700; }
+    .ts { fill: #4b5566; font-size: 12px; }
+    .lab { fill: #3557b7; font-size: 12px; font-family: ui-monospace, Menlo, monospace; }
+    .arrow { stroke: #4a5a78; stroke-width: 1.5; fill: none; marker-end: url(#ah); }
+    .arrow2 { stroke: #b86e00; stroke-width: 1.5; fill: none; marker-end: url(#ah2); }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #14171d; }
+      .box { fill: #1e232c; stroke: #8fa3c8; }
+      .layer { fill: #1b2540; stroke: #7f9cf0; }
+      .role { fill: #17301f; stroke: #6cc489; }
+      .human { fill: #3a2a10; stroke: #f0a83a; }
+      .adapter { fill: #2a1f33; stroke: #c49be0; }
+      .band { fill: #22252b; stroke: #777; }
+      .t, .tb { fill: #e8ecf3; }
+      .ts { fill: #aab3c2; }
+      .lab { fill: #9db5ff; }
+      .arrow { stroke: #8fa3c8; }
+      .arrow2 { stroke: #f0a83a; }
+    }
+  </style>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4a5a78"/></marker>
+    <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b86e00"/></marker>
+  </defs>
+  <rect class="bg" width="1000" height="680"/>
+
+  <!-- 1행: 설계 → 계획 → 실행 -->
+  <rect class="box" x="20" y="30" width="150" height="70" rx="8"/>
+  <text class="tb" x="95" y="60" text-anchor="middle">외부 설계 산출물</text>
+  <text class="ts" x="95" y="80" text-anchor="middle">EGM 설계 · PRD</text>
+
+  <rect class="layer" x="230" y="30" width="170" height="70" rx="8"/>
+  <text class="tb" x="315" y="58" text-anchor="middle">L1 설계</text>
+  <text class="ts" x="315" y="78" text-anchor="middle">판정 · 변환 · 번호 · 이동</text>
+
+  <rect class="layer" x="460" y="30" width="170" height="70" rx="8"/>
+  <text class="tb" x="545" y="58" text-anchor="middle">L2 계획</text>
+  <text class="ts" x="545" y="78" text-anchor="middle">단계 → 작업 항목 분해</text>
+
+  <rect class="layer" x="690" y="30" width="290" height="70" rx="8"/>
+  <text class="tb" x="835" y="58" text-anchor="middle">L3 실행 러너</text>
+  <text class="ts" x="835" y="78" text-anchor="middle">상태 · 되돌림 · 검사 게이트 · 리뷰 판정 · 정렬</text>
+
+  <path class="arrow" d="M170,65 L228,65"/>
+  <text class="lab" x="199" y="122" text-anchor="middle">design-source</text>
+  <path class="arrow" d="M400,65 L458,65"/>
+  <text class="lab" x="429" y="122" text-anchor="middle">spec</text>
+  <path class="arrow" d="M630,65 L688,65"/>
+  <text class="lab" x="659" y="122" text-anchor="middle">work-item</text>
+
+  <!-- 역할(2x2) -->
+  <rect class="role" x="772" y="128" width="100" height="30" rx="6"/><text class="t" x="822" y="148" text-anchor="middle">analyze</text>
+  <rect class="role" x="878" y="128" width="100" height="30" rx="6"/><text class="t" x="928" y="148" text-anchor="middle">implement</text>
+  <rect class="role" x="772" y="164" width="100" height="30" rx="6"/><text class="t" x="822" y="184" text-anchor="middle">ship</text>
+  <rect class="role" x="878" y="164" width="100" height="30" rx="6"/><text class="t" x="928" y="184" text-anchor="middle">verify</text>
+  <path class="arrow" d="M800,100 L800,126"/>
+  <path class="arrow" d="M950,126 L950,102"/>
+  <text class="tb" x="875" y="216" text-anchor="middle">L3a 단계 역할</text>
+  <text class="lab" x="875" y="234" text-anchor="middle">role-input ↓ · stage-report ↑</text>
+
+  <!-- L4 감독 -->
+  <rect class="layer" x="460" y="260" width="520" height="90" rx="8"/>
+  <text class="tb" x="720" y="290" text-anchor="middle">L4 감독</text>
+  <text class="ts" x="720" y="312" text-anchor="middle">경로 판단 · 판단 슬롯 · 게이트 인박스 · 머지 대기열</text>
+  <text class="ts" x="720" y="330" text-anchor="middle">인계 · 생존 감시 · 자동 머지(기본 꺼짐)</text>
+  <path class="arrow" d="M705,102 L705,258"/>
+  <path class="arrow" d="M740,258 L740,102"/>
+  <text class="lab" x="698" y="170" text-anchor="end">decision + card ↓</text>
+  <text class="lab" x="698" y="190" text-anchor="end">dispatch(기동 · 후속) ↑</text>
+
+  <!-- 사람 -->
+  <rect class="human" x="460" y="390" width="250" height="70" rx="8"/>
+  <text class="tb" x="585" y="418" text-anchor="middle">사람</text>
+  <text class="ts" x="585" y="440" text-anchor="middle">결정 · 승인 · 보안 확인 · 머지</text>
+  <path class="arrow2" d="M560,352 L560,388"/>
+  <path class="arrow2" d="M610,388 L610,352"/>
+  <text class="lab" x="618" y="374">gate · 판정 답</text>
+
+  <!-- L5 기록 -->
+  <rect class="layer" x="20" y="260" width="380" height="90" rx="8"/>
+  <text class="tb" x="210" y="290" text-anchor="middle">L5 기록</text>
+  <text class="ts" x="210" y="312" text-anchor="middle">ADR · CIR 판정(세 조건) · 번호 · supersede</text>
+  <text class="ts" x="210" y="330" text-anchor="middle">drift 판정 6종 → L1 에 넘김</text>
+  <path class="arrow" d="M458,300 L402,300"/>
+  <text class="lab" x="412" y="292">ledger</text>
+  <path class="arrow" d="M300,258 L300,102"/>
+  <text class="lab" x="306" y="200">drift 결과</text>
+
+  <!-- 어댑터 -->
+  <text class="tb" x="20" y="510">어댑터</text>
+  <rect class="adapter" x="20" y="520" width="225" height="56" rx="6"/>
+  <text class="t" x="132" y="543" text-anchor="middle">오케스트레이터 · backend</text>
+  <text class="ts" x="132" y="563" text-anchor="middle">inline(구현) · orca(대응표)</text>
+  <rect class="adapter" x="265" y="520" width="225" height="56" rx="6"/>
+  <text class="t" x="377" y="543" text-anchor="middle">런타임 · runtime</text>
+  <text class="ts" x="377" y="563" text-anchor="middle">claude-code(구현) · codex(대응표)</text>
+  <rect class="adapter" x="510" y="520" width="225" height="56" rx="6"/>
+  <text class="t" x="622" y="543" text-anchor="middle">트래커 · tracker</text>
+  <text class="ts" x="622" y="563" text-anchor="middle">local(구현) · github(대응표)</text>
+  <rect class="adapter" x="755" y="520" width="225" height="56" rx="6"/>
+  <text class="t" x="867" y="543" text-anchor="middle">설계 원본</text>
+  <text class="ts" x="867" y="563" text-anchor="middle">egm · markdown-prd(구현)</text>
+
+  <!-- 가로 공통 -->
+  <rect class="band" x="20" y="600" width="960" height="56" rx="6"/>
+  <text class="tb" x="40" y="626">가로 공통</text>
+  <text class="ts" x="40" y="645">profile · state · handoff · guard-policy · style pack — 모든 계층이 같은 설정 · 상태 · 인계 · 쓰기 가드 · 문체를 쓴다</text>
+</svg>

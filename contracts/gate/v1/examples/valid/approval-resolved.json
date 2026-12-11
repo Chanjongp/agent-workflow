@@ -1,0 +1,16 @@
+{
+  "id": "gate-0012",
+  "kind": "approval",
+  "source": "supervisor",
+  "item": "W-0021",
+  "stage": "approval",
+  "task": "task-0015",
+  "question": "approval W-0021 주문 내보내기 파일 형식 추가 — 계획 local:items/W-0021.records/0002.md 을 읽고 구현 착수를 판정해 주세요.",
+  "options": ["approve", "revise-plan", "hold"],
+  "round": 2,
+  "card": "STAGE: approval W-0021\nCARD done | 주문 내보내기 파일 형식 추가 · AC 4개 · 계획: 내보내기 형식 목록에 CSV 를 더하고 기존 형식은 그대로 둔다\nCARD why_ask | 구현 착수는 사람이 승인한다\nCARD evidence | local:items/W-0021.md · local:items/W-0021.records/0002.md\nCARD rollbacks | plan=1 · handoff 0",
+  "created_at": "2026-12-09T13:00:00+09:00",
+  "status": "resolved",
+  "resolution": "approve",
+  "resolved_at": "2026-12-09T15:42:00+09:00"
+}

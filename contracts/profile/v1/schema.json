@@ -1,0 +1,174 @@
+{
+  "$comment": "profile/v1 — 사용자가 쓴 profile.toml(기본값을 채우기 전)을 검사한다. 키워드는 scripts/awf/schema.py 부분집합만 쓴다.",
+  "type": "object",
+  "required": ["version"],
+  "additionalProperties": false,
+  "$defs": {
+    "str": {"type": "string"},
+    "strlist": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "globlist": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "models": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}}
+  },
+  "properties": {
+    "version": {"type": "integer", "const": 1},
+    "project": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"}}
+    },
+    "paths": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "knowledge_dir": {"$ref": "#/$defs/str"},
+        "work_dir": {"$ref": "#/$defs/str"},
+        "state_dir": {"$ref": "#/$defs/str"},
+        "specs_dir": {"$ref": "#/$defs/str"},
+        "adr_dir": {"$ref": "#/$defs/str"},
+        "cir_dir": {"$ref": "#/$defs/str"},
+        "worktree_root": {"$ref": "#/$defs/str"}
+      }
+    },
+    "tracker": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["local", "github"]},
+        "hierarchy": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}},
+        "items_dir": {"$ref": "#/$defs/str"},
+        "repo": {"$ref": "#/$defs/str"}
+      }
+    },
+    "orchestrator": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"kind": {"enum": ["inline", "orca"]}}
+    },
+    "runtime": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"targets": {"type": "array", "minItems": 1, "items": {"enum": ["claude-code", "codex"]}}}
+    },
+    "stages": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"list": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["analyze", "implement", "ship", "verify"]}}}
+    },
+    "delivery": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["pr", "patch", "push"]},
+        "ci_wait": {"enum": ["snapshot", "watch"]}
+      }
+    },
+    "verify": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["browser", "cli", "api", "none"]},
+        "mask_before_capture": {"type": "boolean"}
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["when", "run"], "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/str"},
+          "when": {"type": "string", "minLength": 1},
+          "run": {"type": "string", "minLength": 1},
+          "required": {"type": "boolean"},
+          "produces": {"$ref": "#/$defs/globlist"}
+        }
+      }
+    },
+    "commands": {"type": "object", "additionalProperties": {"type": "string"}},
+    "hooks": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"post_change": {"$ref": "#/$defs/strlist"}}
+    },
+    "implement": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"blocker_patterns": {"$ref": "#/$defs/strlist"}}
+    },
+    "routes": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"risk_areas": {"$ref": "#/$defs/strlist"}, "risk_paths": {"type": "object", "additionalProperties": {"$ref": "#/$defs/globlist"}}}
+    },
+    "merge": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "method": {"enum": ["rebase", "squash", "merge"]},
+        "derived_paths": {"$ref": "#/$defs/globlist"},
+        "regenerate": {"$ref": "#/$defs/str"}
+      }
+    },
+    "auto_merge": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"enabled": {"type": "boolean"}, "safe_paths": {"$ref": "#/$defs/globlist"}}
+    },
+    "security": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"checklist": {"$ref": "#/$defs/str"}, "escalation": {"$ref": "#/$defs/str"}}
+    },
+    "models": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"deep": {"$ref": "#/$defs/models"}, "standard": {"$ref": "#/$defs/models"}}
+    },
+    "efforts": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "analyze": {"$ref": "#/$defs/models"}, "implement": {"$ref": "#/$defs/models"},
+        "review": {"$ref": "#/$defs/models"}, "ship": {"$ref": "#/$defs/models"},
+        "verify": {"$ref": "#/$defs/models"}
+      }
+    },
+    "limits": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "judgment_slots": {"type": "integer", "minimum": 1},
+        "handoff_context_pct": {"type": "integer", "minimum": 5, "maximum": 95},
+        "subagent_handoff_tokens": {"type": "integer", "minimum": 1000},
+        "rollback_max": {"type": "integer", "minimum": 0},
+        "review_auto_triage": {"type": "boolean"},
+        "review_followup_round": {"type": "integer", "minimum": 1},
+        "one_orchestrator_per_repo": {"type": "boolean"},
+        "report_max_lines": {"type": "integer", "minimum": 5},
+        "handoff_max_per_stage_round": {"type": "integer", "minimum": 1},
+        "handoff_chain_guard_minutes": {"type": "integer", "minimum": 0},
+        "handoff_check_every": {"type": "integer", "minimum": 1, "maximum": 100},
+        "handoff_remind_every": {"type": "integer", "minimum": 1, "maximum": 200},
+        "gate_stale_days": {"type": "integer", "minimum": 1},
+        "stall_grace_min": {"type": "integer", "minimum": 1},
+        "ask_grace_min": {"type": "integer", "minimum": 1},
+        "watch_interval_s": {"type": "integer", "minimum": 10},
+        "watch_max_min": {"type": "integer", "minimum": 1},
+        "split_files": {"type": "integer", "minimum": 1}
+      }
+    },
+    "gates": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"due_soon_days": {"type": "integer", "minimum": 0}}
+    },
+    "time": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"zone": {"type": "string", "pattern": "^(local|UTC|[A-Za-z]+(/[A-Za-z0-9_+-]+)+)$"}}
+    },
+    "vcs": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "base_branch": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"},
+        "remote": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"},
+        "branch_pattern": {"type": "string", "minLength": 1}
+      }
+    },
+    "guard": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "policy": {"$ref": "#/$defs/str"},
+        "deny_commands": {"$ref": "#/$defs/strlist"}
+      }
+    },
+    "style": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "pack": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+        "product_copy": {"type": "boolean"},
+        "product_ux_doc": {"$ref": "#/$defs/str"}
+      }
+    }
+  }
+}

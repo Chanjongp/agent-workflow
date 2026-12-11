@@ -1,0 +1,172 @@
+{
+  "$comment": "guard-policy/v1 — TOML 을 읽은 객체를 검사한다. 키워드는 scripts/awf/schema.py 부분집합만 쓴다. 어휘 · 표 사이 규칙은 scripts/awf/contracts/guard_policy.py 가 더 본다.",
+  "type": "object",
+  "required": [
+    "version",
+    "common",
+    "roles",
+    "tracker",
+    "body",
+    "exit_codes"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "words": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "role": {
+      "type": "object",
+      "required": [
+        "allow",
+        "write_roots"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "$ref": "#/$defs/words"
+        },
+        "write_roots": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "workspace",
+              "work_dir",
+              "tmp",
+              "capture_dir"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "common": {
+      "type": "object",
+      "required": [
+        "deny",
+        "deny_commands"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "deny": {
+          "$ref": "#/$defs/words"
+        },
+        "deny_commands": {
+          "$ref": "#/$defs/words"
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "required": [
+        "analyze",
+        "implement",
+        "ship",
+        "verify"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "analyze": {
+          "$ref": "#/$defs/role"
+        },
+        "implement": {
+          "$ref": "#/$defs/role"
+        },
+        "ship": {
+          "$ref": "#/$defs/role"
+        },
+        "verify": {
+          "$ref": "#/$defs/role"
+        },
+        "review": {
+          "$ref": "#/$defs/role"
+        }
+      }
+    },
+    "tracker": {
+      "type": "object",
+      "required": [
+        "write"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "write": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/words"
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "once",
+              "own",
+              "body-rules",
+              "auto-merge-only"
+            ]
+          }
+        }
+      }
+    },
+    "body": {
+      "type": "object",
+      "required": [
+        "allowed_changes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "allowed_changes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "marker-block",
+              "ac-check",
+              "decision-fill",
+              "decision-row-add"
+            ]
+          }
+        }
+      }
+    },
+    "exit_codes": {
+      "type": "object",
+      "required": [
+        "ok",
+        "usage",
+        "conflict",
+        "out_of_scope",
+        "attach_partial"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": 0
+        },
+        "usage": {
+          "const": 2
+        },
+        "conflict": {
+          "const": 3
+        },
+        "out_of_scope": {
+          "const": 4
+        },
+        "attach_partial": {
+          "const": 5
+        }
+      }
+    }
+  }
+}

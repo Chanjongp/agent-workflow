@@ -1,0 +1,11 @@
+{
+  "id": "gate-0013",
+  "kind": "approval",
+  "source": "supervisor",
+  "item": "W-0021",
+  "stage": "approval",
+  "question": "approval W-0021 주문 내보내기 파일 형식 추가 — 계획을 읽고 구현 착수를 판정해 주세요.",
+  "options": ["승인", "보류"],
+  "created_at": "2026-12-09T13:00:00+09:00",
+  "status": "pending"
+}
