@@ -2,7 +2,7 @@
 
 | 번호 | 제목 | 상태 |
 | --- | --- | --- |
-| [0001](0001-scope-one-executable-path.md) | 실행 경로 하나만 구현한다 | 일부 대체됨(→ 0013) |
+| [0001](0001-scope-one-executable-path.md) | 실행 경로 하나만 구현한다 | 일부 대체됨(→ 0013, 0019) |
 | [0002](0002-korean-docs-ascii-markers.md) | 문서는 한국어, 계약 표지는 ASCII | 승인 |
 | [0003](0003-single-knowledge-dir.md) | 지식 저장소는 `knowledge_dir` 하나 | 승인 |
 | [0004](0004-toml-profile.md) | 프로젝트 설정은 TOML | 승인 |
@@ -19,6 +19,7 @@
 | [0016](0016-handoff-hook.md) | 인계 측정을 런타임 훅으로 강제한다 | 승인 |
 | [0017](0017-screen-draft-earlier.md) | 화면 초안 대조를 implement · review 로 앞당긴다 | 승인 |
 | [0018](0018-public-board-preparation.md) | Orca 보드 공개 준비와 첫 실행 범위를 정한다 | 승인 |
+| [0019](0019-distribution-and-core-boundary.md) | 공개 저장소 하나로 배포하고 core · 확장 · 사용자 값의 경계를 정한다 | 승인 |
 
 0012 는 비어 있는 번호다.
 
