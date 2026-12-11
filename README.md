@@ -69,6 +69,8 @@ python3.11 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" a
 python3.11 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" profile check
 ```
 
+위 명령 대신 `setup-project` 스킬에 맡길 수 있다. 에이전트에게 [skills/setup-project/SKILL.md](skills/setup-project/SKILL.md) 를 따라 대상 프로젝트를 연결하라고 하면, 준비물 확인 · profile 초안(사람이 확인한 것만 쓴다) · 링크 · 역할 정의 생성 · 검사를 차례로 한다. 한 번 연결한 프로젝트에서는 `setup-project update` 로 체크아웃의 태그를 바꾼 뒤 링크와 역할 정의를 다시 맞춘다.
+
 그다음 대상 프로젝트에서 Claude Code 를 열고 `supervise` 스킬로 요청을 넘긴다. 작업 항목 하나만 돌릴 때는 `run-item` 스킬을 쓴다.
 
 ## 확인
@@ -85,7 +87,7 @@ python3.11 scripts/validate.py state examples/sample-board/state/items/W-0001.js
 | 폴더 | 담는 것 |
 | --- | --- |
 | `contracts/` | 계약 문서 · 정상/위반 예시 · schema |
-| `skills/` | 계층 스킬 11개(Agent Skills 형식) |
+| `skills/` | 계층 스킬 11개와 설치 스킬 `setup-project`(Agent Skills 형식) |
 | `roles/` | 단계 역할 정의 4개(런타임 중립) |
 | `adapters/` | 오케스트레이터 · 런타임 · 트래커 · 설계 원본 어댑터 |
 | `styles/` | style pack(`ko-ste-lite` 기본, `plain-en`) |

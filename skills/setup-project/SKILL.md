@@ -1,0 +1,116 @@
+---
+name: setup-project
+description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연결한다. 준비물(Python 3.11 이상 · Git)을 확인하고, profile 이 없으면 프로젝트를 읽어 초안을 만들어 사람이 확인한 것만 쓴다. 그다음 link-skills.py 로 스킬을 프로젝트 안에 링크하고, aw agents gen 으로 역할 정의와 훅을 만들고, aw profile check 로 끝을 확인한다. 처음 연결할 때, 체크아웃의 태그를 바꾼 뒤 링크 · 역할 정의를 다시 맞출 때, 연결 상태를 점검할 때, 연결을 풀 때 쓴다. 요청을 처리하는 일은 supervise · run-item 이다.
+---
+
+# setup-project — 프로젝트 연결
+
+이 스킬은 대상 프로젝트 하나를 agent-workflow 에 연결한다. 연결이 끝나면 대상 프로젝트에서 `supervise` · `run-item` 을 쓸 수 있다.
+
+설치 방식은 [ADR 0019](../../docs/adr/0019-distribution-and-core-boundary.md) 를 따른다. 이 스킬은 체크아웃 하나 + 프로젝트 링크 방식을 맡는다. 판단(profile 값 · 덮어쓰기 · 충돌)은 이 스킬이 하고 사람이 확인한다. 링크 · 생성 · 검사는 스크립트가 한다.
+
+## 언제 쓰나
+
+| 호출 | 하는 일 |
+| --- | --- |
+| `<프로젝트 경로>` | 처음 연결한다. 이미 연결된 부분은 건너뛴다 |
+| `update <프로젝트 경로>` | 체크아웃의 태그를 바꾼 뒤 링크 · 역할 정의를 다시 맞추고 검사한다. profile 은 고치지 않는다 |
+| `check <프로젝트 경로>` | 아무것도 쓰지 않고 연결 상태만 보고한다 |
+| `unlink <프로젝트 경로>` | 이 체크아웃을 가리키는 스킬 링크만 지운다 |
+
+경로를 주지 않으면 현재 폴더를 대상으로 하되, 그 폴더가 agent-workflow 체크아웃 자신이면 대상 경로를 묻는다.
+
+쓰지 않는 때:
+
+- Orca 보드 설치 → [.orca-plugin/README.md](../../.orca-plugin/README.md#설치와-샘플-열기).
+- 같은 프로젝트에 런타임 플러그인으로 이미 설치했을 때 → 두 방식을 같이 쓰지 않는다(ADR 0019 의 4번). 멈추고 알린다.
+
+## 입력
+
+- 대상 프로젝트 경로. Git 저장소여야 한다.
+- `<agent-workflow>`: 체크아웃 루트. 환경 변수 `AW_HOME` 이 있으면 그 값, 없으면 이 `SKILL.md` 의 실제 경로(링크를 따라간 경로)에서 두 단계 위다. 그 폴더에 `scripts/aw.py` 가 없으면 멈추고 묻는다.
+- 아래에서 `aw` 는 `<python> <agent-workflow>/scripts/aw.py --profile <대상>/.agent-workflow/profile.toml` 이다. `<python>` 은 1단계에서 고른 실행 파일이다.
+
+## 절차 — 연결
+
+1. 준비물을 확인한다.
+   1. Python 3.11 이상 실행 파일을 고른다. `python3` → `python3.13` → `python3.12` → `python3.11` 순서로 `--version` 을 보고 처음 맞는 것을 쓴다. 없으면 멈추고 설치를 알린다.
+   2. `python3 --version` 이 3.11 보다 낮으면 확인 필요 줄을 남긴다. 생성되는 가드 훅 · 인계 훅은 `python3` 으로 `aw` 를 부르므로 이 상태에서는 훅이 실패하고 쓰기 가드가 막지 못한다. PATH 의 `python3` 을 3.11 이상으로 맞추라고 알린다.
+   3. `git -C <대상> rev-parse --show-toplevel` 로 Git 저장소인지 본다. 아니면 멈춘다. 대상은 저장소 루트로 정한다.
+   4. 대상 프로젝트의 AGENTS.md · CLAUDE.md 를 읽는다. 검사 명령 · 금지 사항이 있으면 profile 초안에 쓴다.
+2. 지금 상태를 본다. 쓰지 않는다.
+   - profile: `<대상>/.agent-workflow/profile.toml` 이 있는가.
+   - 링크: `<python> <agent-workflow>/scripts/link-skills.py <대상> --runtime <런타임> --dry-run` 의 `skip` · `link` · `충돌` 줄.
+   - 역할 정의: `<대상>/.claude/agents/aw-*.md` 가 있는가.
+3. profile 이 없으면 초안을 만든다([references/profile-draft.md](references/profile-draft.md)).
+   1. 프로젝트 파일에서 값을 읽어 초안을 채운다. 읽지 못한 값은 기본값을 쓰고 초안에 쓰지 않는다.
+   2. 사람이 정해야 하는 값만 묻는다. 한 번에 하나씩, 권장안을 첫째로 둔다.
+   3. 초안 전문을 보이고 확인받는다. 확인 없이 파일을 만들지 않는다.
+   4. 확인받은 초안을 `<대상>/.agent-workflow/profile.toml` 에 쓴다.
+   5. profile 이 이미 있으면 고치지 않는다. 4단계 검사 결과만 본다.
+4. `aw profile check` 를 돌린다. `PROFILE=ok` 가 아니면 위반을 보이고 멈춘다. 초안을 이 스킬이 만들었으면 고친 초안을 다시 확인받는다.
+5. 스킬을 링크한다. 런타임은 profile `runtime.targets` 다(`aw profile show --json` 의 값). 둘 이상이면 `--runtime all` 을 쓴다.
+
+   ```sh
+   <python> <agent-workflow>/scripts/link-skills.py <대상> --runtime <claude-code|codex|all>
+   ```
+
+   - `충돌` 줄이 있으면 그 경로를 지우거나 덮지 않는다. 경로와 지금 내용(다른 링크 대상 · 일반 폴더)을 보이고 사람에게 정하게 한다.
+   - 종료 코드가 1 이면 충돌이 남은 것이다. 결과 줄에 남긴다.
+6. 역할 정의와 훅을 만든다. `runtime.targets` 에 `claude-code` 가 있을 때만 한다(`codex` 어댑터는 생성기가 없다).
+
+   ```sh
+   aw agents gen --runtime claude-code --target <대상>
+   ```
+
+   - `--scope user` 를 쓰지 않는다. 사용자 단위 폴더에 쓰지 않는다.
+   - `SKIPPED` 에 있는 파일은 생성 표지가 없는 사람 파일이다. 덮지 않고 결과 줄에 남긴다.
+   - `WARN` 줄은 그대로 결과 줄에 옮긴다. 종료 5 면 읽지 못한 역할 파일이 있다.
+7. 끝 검사를 한다.
+   1. `aw profile check` 를 다시 돌린다.
+   2. 링크 dry-run 을 다시 돌려 모든 줄이 `skip` 인지 본다.
+   3. `aw agents gen` 출력의 `RESTART=yes` 면 대상 프로젝트에서 런타임 세션을 다시 열라고 알린다. 역할 정의와 훅은 새 세션부터 읽힌다.
+8. 결과를 보고한다(아래 출력).
+
+## 절차 — update · check · unlink
+
+- `update`: 1 · 2단계를 하고 5 · 6 · 7단계를 한다. profile 은 쓰지 않는다. 4단계 검사가 실패하면(새 판에서 키가 바뀐 경우) 위반과 옮기는 방법을 CHANGELOG 에서 찾아 보이고, 고칠지는 사람이 정한다.
+- `check`: 1 · 2단계와 `aw profile check` 만 한다. 쓰는 명령을 돌리지 않는다.
+- `unlink`: 사람에게 대상과 지울 링크 목록(`--unlink --dry-run` 출력)을 보이고 확인받은 뒤 `link-skills.py <대상> --runtime all --unlink` 를 돌린다. profile · 역할 정의 · 상태 · 기록은 지우지 않는다. 역할 정의(`.claude/agents/aw-*.md`)를 지울지는 사람에게 묻는다.
+
+## 출력
+
+결과를 먼저 쓰고, 바뀐 것 · 확인한 방법 · 확인하지 못한 것으로 나눈다.
+
+```text
+SETUP: ok | partial | blocked
+TARGET: <대상 저장소 루트>
+AW_HOME: <agent-workflow 체크아웃> (<git describe --tags --always>)
+PROFILE: created | kept | invalid
+LINKS: <runtime>=<link 수>/<skip 수>/<충돌 수>
+AGENTS: <ROLE_FILES> | n/a
+RESTART: yes | no
+확인 필요: <한 줄씩. 없으면 없음>
+다음: <대상>에서 런타임 세션을 열고 supervise 로 요청을 넘긴다
+```
+
+- `partial`: 연결은 됐지만 충돌 · `SKIPPED` · `WARN` · `python3` 버전 문제가 남았다.
+- `blocked`: 준비물이 없거나 profile 검사가 실패해 멈췄다.
+
+## 하지 않는 것
+
+- 확인 없이 profile 을 만들지 않는다. 있는 profile 과 `profile.local.toml` 을 고치지 않는다.
+- 충돌한 파일 · 폴더 · 다른 곳을 가리키는 링크를 지우거나 덮지 않는다.
+- 사용자 단위 스킬 폴더(`~/.claude/skills` · `~/.agents/skills`)와 `~/.claude/agents` 에 쓰지 않는다(ADR 0019 의 3번).
+- 런타임의 플러그인 캐시 폴더를 건드리지 않는다.
+- 토큰 · 비밀번호 같은 비밀 값을 profile · 명령 줄 · 결과 줄에 쓰지 않는다. 원격 트래커 인증은 그 도구의 로그인 절차로 사람이 한다.
+- 커밋 · 푸시를 하지 않는다. 링크 · 역할 정의 · profile 을 대상 저장소에 커밋할지는 사람이 정한다. 링크는 이 체크아웃의 절대 경로를 가리키므로 다른 사람의 컴퓨터에서는 깨진다는 점을 함께 알린다.
+- 체크아웃의 태그를 바꾸거나 `git pull` 하지 않는다. 버전 선택은 사람이 한다.
+
+## 참조
+
+- [references/profile-draft.md](references/profile-draft.md) — profile 초안을 채우는 법과 묻는 질문
+- [contracts/profile/v1](../../contracts/profile/v1/README.md) — 키 · 기본값 전체 표, 개인 덮어쓰기
+- [docs/cli.md](../../docs/cli.md) — `aw profile` · `aw agents gen`
+- [adapters/runtime/claude-code/README.md](../../adapters/runtime/claude-code/README.md) — 생성 파일 배치 · 훅
+- [ADR 0019](../../docs/adr/0019-distribution-and-core-boundary.md) — 설치 방식 · core 와 사용자 값의 경계
