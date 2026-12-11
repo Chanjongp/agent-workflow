@@ -9,6 +9,14 @@
 
 `0.x` 동안에는 minor 버전에서 core 를 깨는 변경을 할 수 있다. 그 변경은 이 파일에 옮기는 방법과 함께 쓴다.
 
+## v0.1.1 — 2026-12-12
+
+- 설치에서 계층별 모델과 effort 를 고른다([ADR 0022](docs/adr/0022-layer-model-settings.md)). `profile/v1` 의 `models` · `efforts` 에 계층 키 `design` · `plan` · `runner` · `supervisor` · `record` 를 더했다(필드 추가, 기존 프로필은 그대로 통과한다).
+- `setup-project` 가 처음 연결할 때 계층별 선택을 받는다. 이미 연결했으면 `setup-project models` 로 바꾼다.
+- `aw runtime launch_session --layer <계층>` 이 고른 모델과 effort 를 새 세션에 넘긴다. Orca 워커는 `runner` 설정을 쓰고, 작업 등급에 모델이 있으면 그 값이 우선한다.
+- 기본 런타임은 `runtime.targets` 의 첫 값이다. 별도 세션은 `--runtime` 으로 고를 수 있다.
+- CI 검사 행렬을 Linux 의 Python 3.11 · 3.12 · 3.13 으로 정했다([ADR 0023](docs/adr/0023-linux-ci-runners.md)).
+
 ## v0.1.0 — 2026-12-12
 
 첫 공개.
