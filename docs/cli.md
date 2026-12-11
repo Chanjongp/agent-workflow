@@ -2,7 +2,7 @@
 
 스킬은 결정적인(판단이 필요 없는) 일을 이 CLI 로 한다. 판단은 스킬을 읽는 에이전트가 한다.
 
-- 실행: `python3 <agent-workflow>/scripts/aw.py [--profile <경로>] <묶음> <연산> [인자]`. 스킬 안에서는 `aw` 로 줄여 쓴다.
+- 실행: `python3 <agent-workflow>/scripts/aw.py [--profile <경로>] <묶음> <연산> [인자]`. 스킬 안에서는 `aw` 로 줄여 쓴다. `python3` 자리에는 3.11 이상 실행 파일이 와야 한다. 낮은 판이면 필요한 판을 알리고 종료 2 로 끝난다([ADR 0020](adr/0020-python-support-and-ci.md)).
 - profile: 인자가 없으면 현재 폴더에서 위로 `.agent-workflow/profile.toml` 을 찾는다. 환경변수 `AW_PROFILE` 로도 지정한다. 개인 덮어쓰기 `profile.local.toml`(메인 체크아웃 → profile 옆 → 환경변수 `AW_PROFILE_LOCAL`)을 그 위에 합친다([profile/v1](../contracts/profile/v1/README.md#개인-덮어쓰기)).
 - 출력: 사람이 읽는 줄과 `KEY=value` 줄. `--json` 을 받는 연산은 JSON 을 낸다.
 - 종료 코드: `0` 성공 · `1` 판정 실패(검사 불통과, 상한 넘음) · `2` 사용 오류 · `3` 충돌(갱신 시각 · 잠금) · `4` 범위 위반(가드) · `5` 일부 실패.
@@ -168,7 +168,7 @@ profile `tracker.kind` 가 어댑터를 고른다. github 은 1단계라 `show` 
 
 | 명령 | 하는 일 | 출력 |
 | --- | --- | --- |
-| `aw agents gen --runtime claude-code --target <프로젝트> [--roles-dir D] [--scope project\|user]` | `roles/*.md` → `<프로젝트>/.claude/agents/aw-<role>.md`(모델은 profile `models`, 가드 훅과 인계 훅을 붙인다). 생성 표지가 없는 파일은 덮지 않는다 | `ROLE_FILES=<만든 수>/<역할 수>` `GUARD=attached` `CONTEXT_HOOK=attached` `RESTART=yes\|no` `SKIPPED=` `WARN=`. 읽지 못한 역할 파일이 있으면 종료 5 |
+| `aw agents gen --runtime claude-code --target <프로젝트> [--roles-dir D] [--scope project\|user]` | `roles/*.md` → `<프로젝트>/.claude/agents/aw-<role>.md`(모델은 profile `models`, 가드 훅과 인계 훅을 붙인다). 생성 표지가 없는 파일은 덮지 않는다. 생성된 훅은 이 명령을 돌린 실행 파일로 `aw` 를 부른다 | `ROLE_FILES=<만든 수>/<역할 수>` `GUARD=attached` `CONTEXT_HOOK=attached` `RESTART=yes\|no` `SKIPPED=` `WARN=`. 읽지 못한 역할 파일이 있으면 종료 5 |
 | `aw context-usage [--transcript F \| --target self\|instance:<이름>\|session:<ID>] [--window N] [--threshold-pct P] [--subagent-tokens N] [--unknown-window-tokens N]` | 컨텍스트 사용률 → 인계 판정(runtime/v1 `context_usage`) | `CONTEXT_TOKENS=` `CONTEXT_WINDOW=` `WINDOW_SOURCE=known\|observed\|assumed` `CONTEXT_PCT=` `MODEL=` `HANDOFF_AT=` `HANDOFF=yes\|no`. 측정 실패면 `CONTEXT_PCT=unknown` `HANDOFF=unknown` `REASON=` 이고 종료 0 |
 | `aw hook guard [--role R]` | Claude Code 의 도구 호출 전 훅 입력(JSON, stdin)을 받아 가드 판정을 돌려준다. 역할은 `--role`(생성한 정의가 넘긴다) → 훅 입력의 에이전트 이름 순 | 허용: 출력 없음 · 거부: 런타임 거부 JSON 한 줄. 둘 다 종료 0 |
 | `aw hook context [--role R \| --scope supervise\|runner]` | Claude Code 의 도구 호출 뒤 · 프롬프트 제출 훅 입력(JSON, stdin)으로 컨텍스트를 재고, 인계 기준을 넘으면 인계 지시를 문맥에 넣는다. 대상은 역할 서브에이전트와 감독 · 러너 세션뿐이고, `limits.handoff_check_every` 호출마다 재며 넘은 뒤에는 `limits.handoff_remind_every` 호출 뒤 다시 알리고 알릴 때마다 간격을 두 배로 늘린다([어댑터 인계 훅](../adapters/runtime/claude-code/README.md#인계-훅)) | 넘음: 런타임 추가 문맥 JSON 한 줄 · 그 밖: 출력 없음. 실패해도 종료 0 |

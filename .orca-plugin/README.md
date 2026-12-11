@@ -4,7 +4,7 @@ agent-workflow의 Run과 작업 항목 진행을 Orca 에디터 탭에 보여 �
 
 ## 설치와 샘플 열기
 
-macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 최소 버전은 Orca 1.4.248이며, 로컬 검사에는 1.4.305를 사용했다. 샘플 보드 파일은 Python 3.11 이상으로 만든다.
+macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 최소 버전은 Orca 1.4.248이며, 로컬 검사에는 1.4.305를 사용했다. 샘플 보드 파일은 Python 3.13(최소 3.11)으로 만든다.
 
 1. agent-workflow 저장소 루트에서 폴더 설치 명령을 실행한다. Orca가 권한 검토를 요청하면 아래의 [접근 범위](#접근-범위)와 승인 화면을 확인한다.
 
@@ -15,7 +15,7 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
 2. 설치가 완료되면 합성 데이터 보드를 연다. `W-0001` 행의 L3a 단계 역할 칸에 `implement 진행 중`이 표시되는지 확인한다. 샘플은 로컬 상태를 읽으므로 모델 계정, `gh`, 실제 Run을 준비할 필요가 없다.
 
    ```sh
-   board_path="$(python3.11 examples/sample-board/prepare.py)"
+   board_path="$(python3.13 examples/sample-board/prepare.py)"
    orca plugin open local.agent-workflow-board --editor "$board_path"
    ```
 

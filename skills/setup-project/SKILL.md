@@ -34,8 +34,8 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
 ## 절차 — 연결
 
 1. 준비물을 확인한다.
-   1. Python 3.11 이상 실행 파일을 고른다. `python3` → `python3.13` → `python3.12` → `python3.11` 순서로 `--version` 을 보고 처음 맞는 것을 쓴다. 없으면 멈추고 설치를 알린다.
-   2. `python3 --version` 이 3.11 보다 낮으면 확인 필요 줄을 남긴다. 생성되는 가드 훅 · 인계 훅은 `python3` 으로 `aw` 를 부르므로 이 상태에서는 훅이 실패하고 쓰기 가드가 막지 못한다. PATH 의 `python3` 을 3.11 이상으로 맞추라고 알린다.
+   1. Python 3.11 이상 실행 파일을 고른다(공식 3.13). `python3.13` → `python3.12` → `python3.11` → `python3` 순서로 `--version` 을 보고 처음 맞는 것을 쓴다. 없으면 멈추고 설치를 알린다.
+   2. `python3 --version` 이 3.11 보다 낮으면 확인 필요 줄을 남긴다. 다른 스킬은 `python3` 으로 `aw` 를 부르므로, 이 상태에서는 `aw` 가 판 안내를 내고 멈춘다. PATH 의 `python3` 을 3.11 이상으로 맞추라고 알린다. 생성되는 훅은 6단계를 돌린 실행 파일을 쓰므로 영향이 없다.
    3. `git -C <대상> rev-parse --show-toplevel` 로 Git 저장소인지 본다. 아니면 멈춘다. 대상은 저장소 루트로 정한다.
    4. 대상 프로젝트의 AGENTS.md · CLAUDE.md 를 읽는다. 검사 명령 · 금지 사항이 있으면 profile 초안에 쓴다.
 2. 지금 상태를 본다. 쓰지 않는다.
@@ -94,7 +94,7 @@ RESTART: yes | no
 다음: <대상>에서 런타임 세션을 열고 supervise 로 요청을 넘긴다
 ```
 
-- `partial`: 연결은 됐지만 충돌 · `SKIPPED` · `WARN` · `python3` 버전 문제가 남았다.
+- `partial`: 연결은 됐지만 충돌 · `SKIPPED` · `WARN` · `python3` 판 문제가 남았다.
 - `blocked`: 준비물이 없거나 profile 검사가 실패해 멈췄다.
 
 ## 하지 않는 것

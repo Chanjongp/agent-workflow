@@ -1,0 +1,46 @@
+# reason: 전달물이 patch 파일인 프로젝트 정책. ship 은 커밋만 하고 push · rebase 를 하지 않는다
+version = 1
+
+[common]
+deny = ["tracker.write_direct", "vcs.branch", "state.write"]
+deny_commands = ["make reset-db"]
+
+[roles.analyze]
+allow = ["tracker.write", "vcs.read", "fs.write"]
+write_roots = ["work_dir", "tmp"]
+
+[roles.implement]
+allow = ["vcs.read", "vcs.add", "vcs.restore", "vcs.rm_mv_apply", "checks.run", "fs.write"]
+write_roots = ["workspace", "work_dir", "tmp"]
+
+[roles.ship]
+allow = ["tracker.write", "vcs.read", "vcs.add", "vcs.commit", "fs.write"]
+write_roots = ["work_dir", "tmp"]
+
+[roles.verify]
+allow = ["tracker.write", "vcs.read", "fs.write"]
+write_roots = ["capture_dir", "work_dir", "tmp"]
+
+[tracker.write]
+create_item = ["analyze"]
+push_body = ["analyze", "ship", "verify"]
+check_ac = ["verify"]
+comment = ["analyze", "ship", "verify"]
+edit_comment = ["analyze", "ship", "verify"]
+create_change = ["ship"]
+
+[tracker.limits]
+create_item = "once"
+create_change = "once"
+push_body = "body-rules"
+edit_comment = "own"
+
+[body]
+allowed_changes = ["marker-block", "ac-check", "decision-fill", "decision-row-add"]
+
+[exit_codes]
+ok = 0
+usage = 2
+conflict = 3
+out_of_scope = 4
+attach_partial = 5

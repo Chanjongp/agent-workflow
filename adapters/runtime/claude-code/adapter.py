@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -215,8 +216,17 @@ def tools_for(capabilities: list[str], prof: dict | None) -> tuple[list[str] | N
     return allowed + [t for t in BASE_TOOLS if t not in allowed], [], warns
 
 
+def hook_python() -> str:
+    """훅이 aw 를 부를 실행 파일. agents gen 을 돌린 실행 파일을 그대로 쓴다.
+
+    PATH 의 python3 은 3.11 보다 낮을 수 있다(예: 운영체제 기본 판). 그러면 훅이 실패하고 가드가 막지 못한다.
+    awf 는 3.11 미만에서 불러올 수 없으므로, 이 함수가 도는 실행 파일은 지원 판이다.
+    """
+    return sys.executable or "python3"
+
+
 def guard_command(guard_role: str, profile_path: str | None = None) -> str:
-    parts = ["python3", str(REPO_ROOT / "scripts" / "aw.py")]
+    parts = [hook_python(), str(REPO_ROOT / "scripts" / "aw.py")]
     if profile_path:
         parts += ["--profile", str(profile_path)]
     parts += ["hook", "guard", "--runtime", NAME, "--role", guard_role]
@@ -224,7 +234,7 @@ def guard_command(guard_role: str, profile_path: str | None = None) -> str:
 
 
 def context_hook_command(guard_role: str, profile_path: str | None = None) -> str:
-    parts = ["python3", str(REPO_ROOT / "scripts" / "aw.py")]
+    parts = [hook_python(), str(REPO_ROOT / "scripts" / "aw.py")]
     if profile_path:
         parts += ["--profile", str(profile_path)]
     parts += ["hook", "context", "--runtime", NAME, "--role", guard_role]

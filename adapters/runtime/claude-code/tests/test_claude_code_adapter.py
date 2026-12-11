@@ -12,6 +12,7 @@ import contextlib
 import io
 import json
 import os
+import shlex
 import sys
 import tempfile
 import unittest
@@ -189,6 +190,8 @@ class AgentsGenTest(TempCase):
         self.assertIn(f"    - matcher: {json.dumps(RT.GUARD_MATCHER)}", lines)
         command = next(json.loads(l.split("command:", 1)[1]) for l in lines if "command:" in l)
         self.assertIn("hook guard --runtime claude-code --role implement", command)
+        self.assertTrue(command.startswith(shlex.quote(sys.executable) + " "),
+                        "훅은 PATH 의 python3 가 아니라 agents gen 을 돌린 실행 파일로 aw 를 부른다")
         self.assertIn(f"--profile {self.ws.profile}", command)
         self.assertTrue(impl.rstrip().endswith("구현 역할 견본 본문."))
 

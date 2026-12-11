@@ -1,0 +1,14 @@
+{
+  "id": "gate-0014",
+  "kind": "environment",
+  "source": "supervisor",
+  "item": "new-todo-empty-state",
+  "stage": "intake",
+  "task": "task-0021",
+  "question": "environment new-todo-empty-state intake — 작업 공간을 만들지 못했다. 사람이 풀어야 이어 갑니다.",
+  "options": ["fix-myself", "abort"],
+  "context": "intake",
+  "card": "STAGE: environment new-todo-empty-state\nCARD done | 작업 공간 만들기 명령이 실패했다\nCARD why_ask | 되돌려도 풀리지 않는다\nCARD evidence | 작업 공간 만들기 명령의 오류 줄\nCARD rollbacks | 0 · handoff 0",
+  "created_at": "2026-12-09T16:00:00+09:00",
+  "status": "pending"
+}

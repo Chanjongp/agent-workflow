@@ -1,0 +1,124 @@
+# reason: 모든 키를 쓴 profile(할 일 앱 저장소). 기본값과 다른 값도 섞었다
+version = 1
+
+[project]
+name = "todo-app"
+
+[paths]
+knowledge_dir = "~/notes/{project}"
+work_dir = "~/work/{project}/{slug}"
+state_dir = "~/.local/state/{tool}/{project}"
+specs_dir = "{knowledge_dir}/specs"
+adr_dir = "{knowledge_dir}/adr"
+cir_dir = "{knowledge_dir}/cir"
+worktree_root = "~/work/{project}/_worktrees"
+
+[tracker]
+kind = "local"
+hierarchy = ["feature", "task"]
+items_dir = "~/.local/state/agent-workflow/todo-app/tracker"
+
+[orchestrator]
+kind = "inline"
+
+[runtime]
+targets = ["claude-code", "codex"]
+
+[stages]
+list = ["analyze", "implement", "ship", "verify"]
+
+[delivery]
+kind = "pr"
+ci_wait = "snapshot"
+
+[verify]
+kind = "browser"
+mask_before_capture = true
+
+[[checks]]
+name = "unit"
+when = "src/**/*.py"
+run = "python3 -m unittest discover -s tests"
+required = true
+
+[[checks]]
+name = "schema"
+when = "schema/**"
+run = "make generate"
+produces = ["src/generated/**"]
+
+[commands]
+worktree_create = "scripts/new-worktree.sh {key} {branch} {workspace}"
+env_up = "make up"
+env_stop = "make stop"
+env_down = "make down"
+env_status = "make status"
+cleanup = "make prune-workspaces"
+test = "python3 -m unittest"
+
+[hooks]
+post_change = ["make format"]
+
+[implement]
+blocker_patterns = ["TODO", "FIXME", "XXX", ".skip(", ".only(", "NotImplementedError"]
+
+[routes]
+risk_areas = ["schema", "auth", "pii", "external-call", "api-contract"]
+risk_paths = { schema = ["migrations/**"], auth = ["src/auth/**"] }
+
+[merge]
+method = "rebase"
+derived_paths = ["src/generated/**"]
+regenerate = "make generate"
+
+[auto_merge]
+enabled = false
+safe_paths = ["docs/**"]
+
+[security]
+checklist = "개인정보 열람 · 저장 · 반출, 권한 경계, 외부 호출, 파일 업로드 경로"
+escalation = "보안 담당 그룹에 요청"
+
+[models]
+deep = { claude-code = "opus" }
+standard = { claude-code = "sonnet" }
+
+[limits]
+judgment_slots = 4
+handoff_context_pct = 40
+subagent_handoff_tokens = 200000
+rollback_max = 2
+review_auto_triage = true
+review_followup_round = 3
+one_orchestrator_per_repo = true
+report_max_lines = 40
+handoff_max_per_stage_round = 3
+handoff_chain_guard_minutes = 20
+handoff_check_every = 5
+handoff_remind_every = 10
+gate_stale_days = 2
+stall_grace_min = 20
+ask_grace_min = 10
+watch_interval_s = 300
+watch_max_min = 115
+split_files = 12
+
+[gates]
+due_soon_days = 1
+
+[time]
+zone = "Asia/Seoul"
+
+[vcs]
+base_branch = "main"
+remote = "origin"
+branch_pattern = "{kind}/{key}-{slug}"
+
+[guard]
+policy = ".agent-workflow/guard-policy.toml"
+deny_commands = ["make reset-db"]
+
+[style]
+pack = "ko-ste-lite"
+product_copy = true
+product_ux_doc = "docs/ux.md"

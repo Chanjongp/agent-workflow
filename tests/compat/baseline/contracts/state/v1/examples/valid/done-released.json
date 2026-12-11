@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "key": "W-0021",
+  "route": "design",
+  "stage": "done",
+  "status": "done",
+  "created_at": "2026-12-01T09:00:00+09:00",
+  "updated_at": "2026-12-05T18:20:00+09:00",
+  "finished_at": "2026-12-05T18:20:00+09:00",
+  "rollbacks": {"checks": 0, "review": 1, "verify": 1, "decision": 0},
+  "owner": null,
+  "item_id": "W-0021",
+  "item_title": "주문 내보내기 파일 형식 추가",
+  "spec_ref": "SPEC-0003",
+  "step": "S2",
+  "change_ref": "C-0009",
+  "link_relation": "closes",
+  "verify_run": 2,
+  "verify_last_sha": "9c1d2e3f4a5",
+  "verified_sha": "9c1d2e3f4a5",
+  "pre_rebase_sha": "77ab01c9d3e"
+}

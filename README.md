@@ -4,7 +4,7 @@
 
 ## Orca 보드 사용하기
 
-[설치와 샘플 열기](.orca-plugin/README.md#설치와-샘플-열기)의 순서대로 폴더에서 플러그인을 설치하고 합성 데이터가 담긴 보드를 열 수 있다. 샘플은 Orca 데스크톱 · Orca CLI · Python 3.11 이상으로 실행한다.
+[설치와 샘플 열기](.orca-plugin/README.md#설치와-샘플-열기)의 순서대로 폴더에서 플러그인을 설치하고 합성 데이터가 담긴 보드를 열 수 있다. 샘플은 Orca 데스크톱 · Orca CLI · Python 3.13(최소 3.11)으로 실행한다.
 
 ## 에이전트 워크플로
 
@@ -57,16 +57,16 @@ UI 디자인 경로(시안 여러 개 → 채택 → 캡처 확인)는 v2 다([A
 
 ## 워크플로 연결하기
 
-Python 3.11 이상과 Git이 필요하다. 아래 예시는 Claude Code 런타임을 사용한다. 저장소 루트에서 `project_dir`을 사용할 프로젝트 경로로 정한다.
+Python 3.13(최소 3.11)과 Git이 필요하다. 아래 예시는 Claude Code 런타임을 사용한다. 저장소 루트에서 `project_dir`을 사용할 프로젝트 경로로 정한다.
 
 ```sh
 export AW_HOME="$PWD"
 project_dir=/path/to/project
 # 기존 profile이 없는 프로젝트에 설정 예시를 복사한다.
 cp -Rn examples/sample-project/.agent-workflow "$project_dir/"
-python3.11 scripts/link-skills.py "$project_dir" --runtime claude-code
-python3.11 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" agents gen --runtime claude-code --target "$project_dir"
-python3.11 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" profile check
+python3.13 scripts/link-skills.py "$project_dir" --runtime claude-code
+python3.13 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" agents gen --runtime claude-code --target "$project_dir"
+python3.13 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" profile check
 ```
 
 위 명령 대신 `setup-project` 스킬에 맡길 수 있다. 에이전트에게 [skills/setup-project/SKILL.md](skills/setup-project/SKILL.md) 를 따라 대상 프로젝트를 연결하라고 하면, 준비물 확인 · profile 초안(사람이 확인한 것만 쓴다) · 링크 · 역할 정의 생성 · 검사를 차례로 한다. 한 번 연결한 프로젝트에서는 `setup-project update` 로 체크아웃의 태그를 바꾼 뒤 링크와 역할 정의를 다시 맞춘다.
@@ -76,9 +76,11 @@ python3.11 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" p
 ## 확인
 
 ```sh
-python3.11 -m unittest discover -s tests
-python3.11 scripts/validate.py state examples/sample-board/state/items/W-0001.json
+python3.13 -m unittest discover -s tests
+python3.13 scripts/validate.py state examples/sample-board/state/items/W-0001.json
 ```
+
+CI 는 같은 검사와 호환성 테스트를 Python 3.11 · 3.12 · 3.13 에서 돌린다. 기여 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md) 에 있다.
 
 [검증 가이드](docs/verification/README.md)에서 샘플 보드와 플러그인 검사 절차를 확인한다.
 
@@ -92,7 +94,8 @@ python3.11 scripts/validate.py state examples/sample-board/state/items/W-0001.js
 | `adapters/` | 오케스트레이터 · 런타임 · 트래커 · 설계 원본 어댑터 |
 | `styles/` | style pack(`ko-ste-lite` 기본, `plain-en`) |
 | `templates/` | 명세 · ADR · CIR · 작업 항목 템플릿 |
-| `scripts/` | `aw` CLI 와 `awf` 패키지(표준 라이브러리 Python 3.11) |
+| `scripts/` | `aw` CLI 와 `awf` 패키지(표준 라이브러리 Python, 최소 3.11) · 호환성 기준선 생성 |
+| `tests/` | 단위 · 계약 예시 · 호환성 테스트. 기준선은 `tests/compat/baseline/` |
 | `examples/sample-project/` | 종단 확인용 작은 프로젝트와 시나리오 입력 |
 | `examples/sample-board/` | 계정이나 Run 없이 열어 볼 수 있는 보드와 합성 상태 |
 | `docs/` | 개요 · CLI · ADR · 조사 · 검증 기록 · 그림 |

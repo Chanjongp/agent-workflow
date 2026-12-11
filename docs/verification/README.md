@@ -16,8 +16,8 @@
 저장소 루트에서 실행한다.
 
 ```sh
-python3.11 -m unittest discover -s tests
-python3.11 scripts/validate.py state examples/sample-board/state/items/W-0001.json
+python3.13 -m unittest discover -s tests
+python3.13 scripts/validate.py state examples/sample-board/state/items/W-0001.json
 ```
 
 플러그인 검사 절차는 [보드 개발 문서](../../.orca-plugin/README.md#개발)를 따른다.
@@ -27,7 +27,7 @@ python3.11 scripts/validate.py state examples/sample-board/state/items/W-0001.js
 1. [sample-project](../../examples/sample-project/README.md)를 임시 폴더에 복사한다. 임시 폴더에서 `git init`을 실행한다.
 2. profile에 있는 `paths` 값을 임시 폴더 아래로 지정한다.
 3. [워크플로 연결하기](../../README.md#워크플로-연결하기)에 따라 스킬과 역할을 연결한다.
-4. 샘플 프로젝트에서 `python3.11 -m unittest discover -s tests`를 실행한다.
+4. 샘플 프로젝트에서 `python3.13 -m unittest discover -s tests`를 실행한다.
 5. Claude Code에서 `supervise`를 열고 `inputs/s3-request.md`를 요청으로 전달한다. 결정 질문에 답한 뒤 작업 항목과 계획이 만들어지는지 확인한다.
 
 ## 공개할 파일 점검
