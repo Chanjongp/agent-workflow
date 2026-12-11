@@ -1,8 +1,30 @@
 # agent-workflow
 
-**Agent Workflow Board**는 Orca에서 Run · 워커 · 판정 대기 게이트를 보고, 작업 항목이 어느 단계에 있는지 확인하는 플러그인이다. 계층형 에이전트 워크플로와 보드가 같은 설정과 상태 계약을 쓴다.
+사람의 요청 하나를 설계 → 계획 → 구현 → 전달 → 검증 → 머지까지 잇는 계층형 에이전트 워크플로와, 그 진행 상태를 보는 Orca 보드다.
+
+## 왜 만들었나
+
+에이전트 개발 도구는 빠르게 바뀐다. 오늘 쓰는 명세 도구 · 오케스트레이터 · 런타임보다 나은 오픈소스가 계속 나온다. 도구를 바꿀 때마다 워크플로 전체를 다시 짜면, 그 시간만큼 제품 개발에 집중하지 못한다.
+
+이 저장소는 도구를 바꿔도 워크플로의 뼈대가 그대로 남게 만든다.
+
+- **바뀌지 않는 것:** 계층(설계 · 계획 · 실행 · 감독 · 기록), 계층 사이를 넘기는 계약 16개, 사람이 개입하는 지점(결정 · 구현 승인 · 보안 확인 · 머지), 기록 형식(명세 · ADR · CIR).
+- **바꿔 끼우는 것:** 도구마다 다른 부분은 어댑터 하나에 가둔다. 새 도구를 쓰려면 그 종류의 계약을 지키는 어댑터 폴더를 하나 더하고, 프로젝트의 `profile.toml` 에서 종류 값만 바꾼다.
+
+| 바꿔 끼우는 것 | 지금 쓰는 것 | 어댑터 폴더 | 지키는 계약 |
+| --- | --- | --- | --- |
+| 명세 기반 설계 원본 | [EGM](https://github.com/google/elephant-goldfish-model) · 마크다운 PRD | `adapters/design-source/` | `spec/v1` |
+| 오케스트레이터 | Orca(메인) · 같은 세션 안에서 돌리는 `inline` | `adapters/orchestrator/` | `backend/v1` |
+| 에이전트 런타임 | Claude Code · Codex | `adapters/runtime/` | `runtime/v1` |
+| 작업 항목 트래커 | 로컬 마크다운 · GitHub | `adapters/tracker/` | `tracker/v1` |
+
+예를 들어 EGM 보다 나은 명세 도구가 나오면 `adapters/design-source/<새 도구>/` 에 변환기를 더한다. 변환 결과가 `spec/v1` 을 지키면 계획 · 실행 · 감독 · 기록 계층은 고치지 않는다. Orca 대신 다른 오케스트레이터를 쓸 때도 `backend/v1` 을 지키는 어댑터를 더하고 `orchestrator.kind` 만 바꾼다.
+
+이 경계를 지키는 규칙은 [ADR 0019](docs/adr/0019-distribution-and-core-boundary.md)(core · 확장 · 사용자 값)와 [CONTRIBUTING.md](CONTRIBUTING.md)에 있다.
 
 ## Orca 보드 사용하기
+
+**Agent Workflow Board**는 Orca에서 Run · 워커 · 판정 대기 게이트를 보고, 작업 항목이 어느 단계에 있는지 확인하는 플러그인이다. 계층형 에이전트 워크플로와 보드가 같은 설정과 상태 계약을 쓴다.
 
 [설치와 샘플 열기](.orca-plugin/README.md#설치와-샘플-열기)의 순서대로 폴더에서 플러그인을 설치하고 합성 데이터가 담긴 보드를 열 수 있다. 샘플은 Orca 데스크톱 · Orca CLI · Python 3.13(최소 3.11)으로 실행한다.
 
@@ -66,16 +88,18 @@ Python 3.13(최소 3.11)과 Git이 필요하다. 설치 방식은 두 가지다(
 
 ### 런타임 플러그인
 
-저장소 경로나 Git 주소를 마켓플레이스로 등록하고 설치한다. Codex 플러그인은 모든 프로젝트에 적용된다.
+GitHub 저장소(또는 복제한 폴더 경로)를 마켓플레이스로 등록하고 설치한다. Codex 플러그인은 모든 프로젝트에 적용된다.
 
 ```sh
 # Claude Code — 프로젝트 폴더에서
-claude plugin marketplace add <agent-workflow 경로 또는 Git 주소>
+claude plugin marketplace add Chanjongp/agent-workflow
 claude plugin install agent-workflow@agent-workflow --scope project
 # Codex
-codex plugin marketplace add <agent-workflow 경로>
+codex plugin marketplace add Chanjongp/agent-workflow
 codex plugin add agent-workflow@agent-workflow
 ```
+
+설치를 실제 세션으로 확인한 것은 로컬 폴더 등록뿐이다. GitHub 주소로 등록하는 경로는 공개 뒤 확인한다.
 
 그다음 대상 프로젝트에서 런타임을 열고 `agent-workflow:setup-project` 스킬로 profile · 역할 정의 · 훅을 만든다. 플러그인을 업데이트한 뒤에는 `setup-project update` 로 역할 정의와 훅을 다시 만든다.
 
@@ -114,7 +138,7 @@ CI 는 같은 검사와 호환성 테스트를 Python 3.11 · 3.12 · 3.13 에�
 | --- | --- |
 | `contracts/` | 계약 문서 · 정상/위반 예시 · schema |
 | `skills/` | 계층 스킬 11개와 설치 스킬 `setup-project`(Agent Skills 형식) |
-| `roles/` | 단계 역할 정의 4개(런타임 중립) |
+| `roles/` | 단계 역할 정의 5개(런타임 중립) |
 | `adapters/` | 오케스트레이터 · 런타임 · 트래커 · 설계 원본 어댑터 |
 | `styles/` | style pack(`ko-ste-lite` 기본, `plain-en`) |
 | `templates/` | 명세 · ADR · CIR · 작업 항목 템플릿 |
