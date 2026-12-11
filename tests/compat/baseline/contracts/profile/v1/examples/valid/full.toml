@@ -82,6 +82,19 @@ escalation = "보안 담당 그룹에 요청"
 [models]
 deep = { claude-code = "opus" }
 standard = { claude-code = "sonnet" }
+design = { claude-code = "opus" }
+plan = { claude-code = "sonnet" }
+runner = { claude-code = "sonnet" }
+supervisor = { claude-code = "opus" }
+record = { claude-code = "sonnet" }
+
+[efforts]
+design = { claude-code = "high" }
+plan = { claude-code = "medium" }
+runner = { claude-code = "medium" }
+implement = { claude-code = "high" }
+supervisor = { claude-code = "high" }
+record = { claude-code = "low" }
 
 [limits]
 judgment_slots = 4
