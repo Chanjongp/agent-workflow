@@ -87,6 +87,7 @@ description: 계획 층(L2). 사람이 승인한 spec/v1 명세 중 단계가 �
 
 ## 참조
 
+- 명령 `aw` 와 찾는 법: [docs/cli.md](../../docs/cli.md#aw-찾기)
 - [references/hierarchy.md](references/hierarchy.md) — 작업 항목 계층 규칙(원본)
 - [references/authoring.md](references/authoring.md) — 작업 항목을 쓰고 게시할 때 지킬 것
 - 계약: [spec/v1](../../contracts/spec/v1/README.md) · [work-item/v1](../../contracts/work-item/v1/README.md) · [decision/v1](../../contracts/decision/v1/README.md) · [tracker/v1](../../contracts/tracker/v1/README.md)

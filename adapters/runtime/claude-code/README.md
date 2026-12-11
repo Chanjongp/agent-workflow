@@ -189,7 +189,7 @@ hooks:
 - 생성 표지: frontmatter 둘째 줄의 YAML 주석 `# aw:generated …`. 다시 생성하면 표지가 있는 파일만 덮는다. 표지가 없는 같은 이름 파일은 손으로 쓴 정의로 보고 건너뛰어 `SKIPPED` 에 적는다.
 - `model`: profile `models.<tier>.claude-code`. 없으면 줄을 쓰지 않는다(런타임의 서브에이전트 모델 순서를 따른다). 별칭과 전체 모델 ID 를 모두 쓸 수 있다.
 - `effort`: profile `efforts.<role>.claude-code`. 없으면 줄을 쓰지 않는다(역할을 띄운 세션의 노력 수준을 따른다). `low` · `medium` · `high` · `xhigh` · `max` 밖의 값이면 줄을 쓰지 않고 `WARN=<role>:effort-form:<값>` 을 낸다.
-- `skills`: 역할의 `skill` 하나. 문서상 이 필드는 스킬 전체 내용을 시작 때 컨텍스트에 넣는다. `<대상>/.claude/skills/<skill>/SKILL.md` 가 없으면 `WARN=<role>:skill-not-linked:<skill>` 을 낸다(`scripts/link-skills.py <대상>` 으로 연결한다).
+- `skills`: 역할의 `skill` 하나. 문서상 이 필드는 스킬 전체 내용을 시작 때 컨텍스트에 넣는다. `<대상>/.claude/skills/<skill>/SKILL.md` 가 있으면 이름 그대로 쓴다. 없고 이 워크플로가 그 프로젝트에 플러그인으로 켜져 있으면 `agent-workflow:<skill>` 로 쓴다(플러그인 스킬 이름, 아래 [스킬 폴더와 플러그인](#스킬-폴더와-플러그인)). 둘 다 아니면 이름 그대로 쓰고 `WARN=<role>:skill-not-linked:<skill>` 을 낸다(`scripts/link-skills.py <대상>` 으로 연결한다).
 - `tools`: 능력 어휘를 도구 이름으로 바꾼다. `read` → Read · Grep · Glob, `edit` → Edit · Write · NotebookEdit, `shell` · `tracker` → Bash, `web` → WebFetch · WebSearch, `spawn` → Agent(하위 역할 · 리뷰어를 서브에이전트로 띄운다. `spawn` 이 없는 역할은 Agent 를 쓰지 못한다). 모든 역할에 Skill · ToolSearch 를 더한다. 모르는 능력은 `WARN=<role>:unknown-capability:<능력>` 으로 알리고 건너뛴다. AskUserQuestion 은 넣지 않는다(문서: 서브에이전트에서는 목록에 있어도 쓸 수 없다).
 - `browser`: profile `verify.kind` 가 `browser` 일 때만 쓴다. 브라우저 도구 이름은 프로젝트가 정하므로(아래 `tool_available`) 허용 목록 `tools` 를 쓰지 않고, 능력에 없는 도구를 `disallowedTools` 로 뺀다.
 - MultiEdit 은 현재 sub-agents 문서의 도구 목록에 없어 `tools` · matcher 에 넣지 않는다. 훅이 MultiEdit 입력을 받으면 파일 쓰기로 판정한다.
@@ -213,6 +213,23 @@ hooks:
 
 - `quota.json` 을 읽어 `QUOTA_USED_PCT` · `QUOTA_WINDOW` 를 내고, 파일 갱신 뒤 지난 초를 `QUOTA_AGE_S` 로 낸다. 파일이 없으면 빈 값.
 - 상태 줄 입력의 사용 한도는 `rate_limits.<창>.used_percentage` · `resets_at` 이다(statusline 문서, 창: `five_hour` · `seven_day` · `spend_limit`). 구독 사용자에게만, 첫 응답 뒤에만 온다. 여러 창 중 사용률이 가장 높은 것을 `QUOTA_WINDOW` 로 낸다.
+
+## 스킬 폴더와 플러그인
+
+[aw 찾기](../../../docs/cli.md#aw-찾기)와 [ADR 0021](../../../docs/adr/0021-plugin-manifests-and-aw-location.md) 의 Claude Code 쪽이다. 확인한 판은 2.1.332 이다.
+
+| 항목 | 방법 | 근거 |
+| --- | --- | --- |
+| 플러그인 매니페스트 | 저장소 루트의 `.claude-plugin/plugin.json`(이름 · 버전) · `.claude-plugin/marketplace.json`(`source: "./"`) | 실측(`claude plugin validate .` 통과, 경고는 author · 아이콘 없음) |
+| 설치 | `claude plugin marketplace add <저장소 경로 또는 Git>` → `claude plugin install agent-workflow@agent-workflow --scope project`. 범위는 `user` · `project` · `local` | 실측(격리 설정 폴더) |
+| 캐시 | 로컬 폴더 마켓플레이스도 `<설정 폴더>/plugins/cache/agent-workflow/agent-workflow/<버전>/` 에 저장소 전체를 복사한다. `scripts/` 도 들어 있다 | 실측 |
+| 스킬 이름 | `agent-workflow:<스킬>`. 프로젝트 링크 설치는 접두사가 없다 | 실측(`claude plugin validate` · `details` 의 스킬 목록) |
+| 스킬 폴더 | 스킬을 부르면 본문 앞에 `Base directory for this skill: <경로>` 줄이 붙는다. 그 경로가 `<스킬 폴더>` 다 | 관측(링크 · 사용자 스킬). 플러그인 설치에서는 격리 환경에 로그인이 없어 세션을 띄우지 못해 실측하지 못했다 |
+| 설치 기록 | `<설정 폴더>/plugins/installed_plugins.json`(설정 폴더는 `CLAUDE_CONFIG_DIR`, 없으면 `~/.claude`). `project` · `local` 범위는 `projectPath` 가 있다. 켜짐은 사용자 · 프로젝트 · 개인 `settings.json` 의 `enabledPlugins` | 실측. 읽는 코드는 `plugin.py` |
+| 인계 훅의 스킬 이름 | `Skill` 도구 입력의 `skill` 과 슬래시 명령에서 마지막 `:` 뒤만 본다. 두 꼴 모두 `supervise` · `run-item` 으로 알아본다 | 구현 · 테스트 |
+
+- 플러그인 설치에서 `aw agents gen` 을 돌리면 훅이 캐시의 판 폴더를 가리킨다. 플러그인을 업데이트하면 판 폴더가 바뀌므로 `setup-project update` 로 다시 만든다.
+- 플러그인은 역할 정의 · 훅을 싣지 않는다(ADR 0019 의 6번). 매니페스트 루트에 `agents/` · `hooks/` 폴더를 두지 않는다.
 
 ## 인계 훅
 

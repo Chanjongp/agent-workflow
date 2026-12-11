@@ -57,7 +57,31 @@ UI 디자인 경로(시안 여러 개 → 채택 → 캡처 확인)는 v2 다([A
 
 ## 워크플로 연결하기
 
-Python 3.13(최소 3.11)과 Git이 필요하다. 아래 예시는 Claude Code 런타임을 사용한다. 저장소 루트에서 `project_dir`을 사용할 프로젝트 경로로 정한다.
+Python 3.13(최소 3.11)과 Git이 필요하다. 설치 방식은 두 가지다([ADR 0019](docs/adr/0019-distribution-and-core-boundary.md)). 한 프로젝트에서 두 방식을 같이 쓰지 않는다.
+
+| 방식 | 맞는 사람 | 스킬 이름 |
+| --- | --- | --- |
+| 런타임 플러그인 | 런타임 하나를 쓰는 사람 | `agent-workflow:supervise` 꼴 |
+| 체크아웃 하나 + 프로젝트 링크 | 런타임 둘을 같이 쓰는 사람, 이 저장소를 고치는 사람 | `supervise` 꼴 |
+
+### 런타임 플러그인
+
+저장소 경로나 Git 주소를 마켓플레이스로 등록하고 설치한다. Codex 플러그인은 모든 프로젝트에 적용된다.
+
+```sh
+# Claude Code — 프로젝트 폴더에서
+claude plugin marketplace add <agent-workflow 경로 또는 Git 주소>
+claude plugin install agent-workflow@agent-workflow --scope project
+# Codex
+codex plugin marketplace add <agent-workflow 경로>
+codex plugin add agent-workflow@agent-workflow
+```
+
+그다음 대상 프로젝트에서 런타임을 열고 `agent-workflow:setup-project` 스킬로 profile · 역할 정의 · 훅을 만든다. 플러그인을 업데이트한 뒤에는 `setup-project update` 로 역할 정의와 훅을 다시 만든다.
+
+### 체크아웃 하나 + 프로젝트 링크
+
+아래 예시는 Claude Code 런타임을 사용한다. 저장소 루트에서 `project_dir`을 사용할 프로젝트 경로로 정한다.
 
 ```sh
 export AW_HOME="$PWD"
@@ -94,7 +118,8 @@ CI 는 같은 검사와 호환성 테스트를 Python 3.11 · 3.12 · 3.13 에�
 | `adapters/` | 오케스트레이터 · 런타임 · 트래커 · 설계 원본 어댑터 |
 | `styles/` | style pack(`ko-ste-lite` 기본, `plain-en`) |
 | `templates/` | 명세 · ADR · CIR · 작업 항목 템플릿 |
-| `scripts/` | `aw` CLI 와 `awf` 패키지(표준 라이브러리 Python, 최소 3.11) · 호환성 기준선 생성 |
+| `scripts/` | `aw` 실행기 · `aw` CLI 와 `awf` 패키지(표준 라이브러리 Python, 최소 3.11) · 호환성 기준선 생성 |
+| `.claude-plugin/` · `.codex-plugin/` · `.agents/plugins/` | 런타임 플러그인 매니페스트와 마켓플레이스 목록([ADR 0021](docs/adr/0021-plugin-manifests-and-aw-location.md)) |
 | `tests/` | 단위 · 계약 예시 · 호환성 테스트. 기준선은 `tests/compat/baseline/` |
 | `examples/sample-project/` | 종단 확인용 작은 프로젝트와 시나리오 입력 |
 | `examples/sample-board/` | 계정이나 Run 없이 열어 볼 수 있는 보드와 합성 상태 |

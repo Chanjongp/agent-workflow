@@ -26,3 +26,5 @@ if not python_supported():
     raise SystemExit(2)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# 런타임 플러그인 이름. 플러그인 매니페스트의 name 과 같아야 한다(tests/test_plugin_manifests.py).
+PLUGIN_NAME = "agent-workflow"

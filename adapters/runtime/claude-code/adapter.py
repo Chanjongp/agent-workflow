@@ -287,6 +287,20 @@ def render_agent(role: dict, prof: dict | None, *, profile_path: str | None = No
     return "\n".join(lines) + "\n" + role["body"].lstrip("\n"), [f"{role['name']}:{w}" for w in warns]
 
 
+def skill_ref_for(skill: str, skills_dir: Path, base: Path, scope: str) -> tuple[str, str | None]:
+    """역할 정의의 skills 칸에 쓸 이름과 경고.
+
+    프로젝트 링크 설치면 스킬 이름 그대로, 플러그인 설치면 `<플러그인>:<스킬>` 이다(ADR 0021).
+    둘 다 아니면 이름 그대로 쓰고 `skill-not-linked` 를 알린다.
+    """
+    if (skills_dir / skill / "SKILL.md").is_file():
+        return skill, None
+    from awf import PLUGIN_NAME, plugins
+    if scope != "user" and plugins.installs(NAME, base):
+        return f"{PLUGIN_NAME}:{skill}", None
+    return skill, f"skill-not-linked:{skill}"
+
+
 def is_generated(path: Path) -> bool:
     try:
         head = Path(path).read_text(encoding="utf-8").splitlines()[:5]
@@ -319,13 +333,14 @@ def gen_agents(roles_dir: Path, target: Path | None, prof: dict | None, *, scope
         if dest.exists() and not is_generated(dest):
             skipped.append(dest.name)
             continue
-        text, role_warns = render_agent(role, prof, profile_path=profile_path)
+        skill_ref, skill_warn = skill_ref_for(role["skill"], skills_dir, base, scope)
+        if skill_warn:
+            warns.append(f"{role['name']}:{skill_warn}")
+        text, role_warns = render_agent({**role, "skill": skill_ref}, prof, profile_path=profile_path)
         warns += role_warns
         if not (dest.exists() and dest.read_text(encoding="utf-8") == text):
             fsutil.atomic_write(dest, text)
         made.append(dest.name)
-        if not (skills_dir / role["skill"] / "SKILL.md").is_file():
-            warns.append(f"{role['name']}:skill-not-linked:{role['skill']}")
     return {
         "ROLE_FILES": f"{len(made)}/{total}",
         "GUARD": "attached",

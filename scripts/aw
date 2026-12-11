@@ -1,0 +1,15 @@
+#!/bin/sh
+# aw 실행기: Python 3.11 이상(공식 3.13)을 골라 scripts/aw.py 를 돌린다(ADR 0020 · ADR 0021).
+# 순서: 환경 변수 AW_PYTHON → python3.13 → python3.12 → python3.11 → python3. 처음으로 3.11 이상인 것을 쓴다.
+# 스킬은 PATH 의 python3 판에 기대지 않고 이 파일로 aw 를 부른다.
+case $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac
+here=$(cd -P "$dir" && pwd) || exit 2
+for py in "${AW_PYTHON:-}" python3.13 python3.12 python3.11 python3; do
+  [ -n "$py" ] || continue
+  command -v "$py" >/dev/null 2>&1 || continue
+  if "$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+    exec "$py" "$here/aw.py" "$@"
+  fi
+done
+echo "aw: Python 3.11 이상을 찾지 못했다(공식 3.13). 설치하거나 AW_PYTHON 에 실행 파일 경로를 지정한다." >&2
+exit 2

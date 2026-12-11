@@ -91,6 +91,7 @@ description: 기록 층(L5) drift 판정. 명세(spec/v1) · 결정 기록(ADR) 
 
 ## 참조
 
+- 명령 `aw` 와 찾는 법: [docs/cli.md](../../docs/cli.md#aw-찾기)
 - [references/selection.md](references/selection.md) — 모드별 대상 고르기, 대조 표, 상태 파일
 - [references/verdicts.md](references/verdicts.md) — 판정 가르기, 대조 역할 지시, 색인 표시, 결과 요약
 - [references/stale-exit.md](references/stale-exit.md) — 정체 출구(오래된 제안 · 예약 번호 · 부분 대체 · 판정자 이탈)

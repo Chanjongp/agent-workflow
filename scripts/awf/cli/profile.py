@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import tomllib
 
+from .. import plugins
 from .. import profile as profile_mod
 from ..contracts._common import pii_errors
 from ._util import emit, emit_json, guarded, load_profile
@@ -76,4 +77,8 @@ def run_check(args) -> int:
             print(f"  - {e}")
         return 1
     emit(profile="ok", path=path, local=",".join(str(p) for p in local_paths))
+    # 경고만 낸다: 플러그인 설치와 프로젝트 링크가 겹치면 같은 스킬이 두 번 보인다(ADR 0019 의 4번).
+    runtimes = ((raw.get("runtime") or {}).get("targets")) or profile_mod.DEFAULTS["runtime"]["targets"]
+    for line in plugins.dual(list(runtimes), path.parent.parent):
+        print(f"WARN=dual-install:{line}")
     return 0

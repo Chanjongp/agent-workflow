@@ -1,0 +1,19 @@
+{
+  "name": "agent-workflow",
+  "description": "계층형 에이전트 워크플로: 설계 → 계획 → 실행 → 감독 → 기록. 사람은 결정 · 구현 승인 · 보안 확인 · 머지에서만 개입한다.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "keywords": ["workflow", "agents", "supervisor", "adr", "cir"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Agent Workflow",
+    "shortDescription": "설계부터 머지까지 계층형 에이전트 워크플로",
+    "longDescription": "계층형 에이전트 워크플로: 설계 → 계획 → 실행 → 감독 → 기록. 사람은 결정 · 구현 승인 · 보안 확인 · 머지에서만 개입한다. 프로젝트마다 다른 값은 .agent-workflow/profile.toml 에 둔다. 처음에는 setup-project 스킬로 프로젝트를 연결한다.",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": [
+      "setup-project 로 이 프로젝트를 연결해 줘.",
+      "supervise 로 이 요청을 처리해 줘."
+    ]
+  }
+}

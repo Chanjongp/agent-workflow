@@ -21,6 +21,7 @@
 | [0018](0018-public-board-preparation.md) | Orca 보드 공개 준비와 첫 실행 범위를 정한다 | 승인 |
 | [0019](0019-distribution-and-core-boundary.md) | 공개 저장소 하나로 배포하고 core · 확장 · 사용자 값의 경계를 정한다 | 승인 |
 | [0020](0020-python-support-and-ci.md) | 지원 Python 판과 CI · 호환성 기준선을 정한다 | 승인 |
+| [0021](0021-plugin-manifests-and-aw-location.md) | 플러그인 매니페스트를 두고, 스킬이 aw 를 찾는 법과 설치 겹침 감지를 정한다 | 승인 |
 
 0012 는 비어 있는 번호다.
 

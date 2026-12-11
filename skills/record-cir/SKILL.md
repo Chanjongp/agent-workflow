@@ -84,6 +84,7 @@ description: 기록 층(L5) 변경 의도 기록. 구현이 끝난 변경을 CIR
 
 ## 참조
 
+- 명령 `aw` 와 찾는 법: [docs/cli.md](../../docs/cli.md#aw-찾기)
 - [../record-adr/references/records.md](../record-adr/references/records.md) — ADR · CIR 공통 규칙
 - `record-drift` — CIR 행동 절과 코드 대조, 정체 출구
 - 틀: [templates/knowledge/cir.md](../../templates/knowledge/cir.md) · [templates/knowledge/cir-index.md](../../templates/knowledge/cir-index.md)

@@ -55,8 +55,9 @@ CI 는 보드 검사를 돌리지 않는다(Orca CLI 가 필요하다). `.orca-p
 워크플로와 보드는 버전과 태그를 따로 쓴다(워크플로 `v<x.y.z>`, 보드 `board-v<x.y.z>`).
 
 1. CHANGELOG 에 바뀐 것과, core 를 깨는 변경이면 옮기는 방법을 쓴다.
-2. 태그를 붙인다.
-3. 워크플로 릴리스면 그 태그로 호환성 기준선을 다시 만들어 커밋한다.
+2. 워크플로 릴리스면 두 플러그인 매니페스트(`.claude-plugin/plugin.json` · `.codex-plugin/plugin.json`)의 `version` 을 같은 값으로 올린다. 보드 릴리스면 `.orca-plugin/orca-plugin.json` 의 `version` 을 올린다.
+3. 태그를 붙인다.
+4. 워크플로 릴리스면 그 태그로 호환성 기준선을 다시 만들어 커밋한다.
 
    ```sh
    python3.13 scripts/compat-snapshot.py v<x.y.z>

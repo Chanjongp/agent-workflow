@@ -8,6 +8,8 @@
 - codex:       <대상>/.agents/skills/<스킬>   (Codex 가 현재 폴더에서 저장소 루트까지 찾는 위치)
 
 이미 같은 이름의 링크가 이 저장소를 가리키면 건너뛴다. 다른 파일 · 폴더가 있으면 덮지 않고 멈춘다.
+그 런타임에 이 워크플로가 플러그인으로 켜져 있으면 그 런타임은 링크하지 않는다(ADR 0019 의 4번 · ADR 0021).
+종료 코드: 0 성공 · 1 충돌이나 플러그인 겹침이 남음 · 2 사용 오류.
 """
 
 from __future__ import annotations
@@ -15,6 +17,10 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from awf import plugins  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 SKILLS = REPO / "skills"
@@ -41,6 +47,13 @@ def main() -> int:
     conflicts = 0
     for rt in runtimes:
         dest_root = target / TARGET_DIRS[rt]
+        if not args.unlink:
+            found = plugins.installs(rt, target)
+            if found:
+                print(f"겹침   {rt}: 플러그인으로 이미 설치되어 있어 링크하지 않는다 — {', '.join(found)}. "
+                      "한 프로젝트에서 두 설치 방식을 같이 쓰지 않는다", file=sys.stderr)
+                conflicts += 1
+                continue
         for src in skill_dirs():
             dest = dest_root / src.name
             points_here = dest.is_symlink() and dest.resolve() == src.resolve()

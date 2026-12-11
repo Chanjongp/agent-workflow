@@ -88,6 +88,7 @@ description: 기록 층(L5) 결정 기록. 구조를 바꾸는 결정(저장 구
 
 ## 참조
 
+- 명령 `aw` 와 찾는 법: [docs/cli.md](../../docs/cli.md#aw-찾기)
 - [references/records.md](references/records.md) — ADR · CIR 공통 규칙(불변 · 번호 · 근거 · 초안 · 두 축 · 폐기 · 게시)
 - `record-cir` — 변경 의도 기록 · `record-drift` — 코드와 대조
 - 틀: [templates/knowledge/adr.md](../../templates/knowledge/adr.md) · [templates/knowledge/adr-index.md](../../templates/knowledge/adr-index.md)

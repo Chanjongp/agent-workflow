@@ -30,7 +30,7 @@ description: 감독(L4) 스킬. 요청 · 작업 항목 ID · 명세 경로를 �
 
 ## 절차
 
-모든 명령은 `aw` 다(`python3 <agent-workflow>/scripts/aw.py`, [docs/cli.md](../../docs/cli.md)).
+모든 명령은 `aw` 다(`<agent-workflow>/scripts/aw`, 찾는 법은 [docs/cli.md](../../docs/cli.md#aw-찾기)).
 
 ### A. 세션 시작 (모든 입력)
 

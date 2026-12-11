@@ -31,6 +31,22 @@
 - 스킬: Codex 는 `.agents/skills` 를 읽는다(색인 · 소스 · 실측). 스킬 목록(이름 · 설명 · 경로)이 모델 입력에 들어간다. 사용자가 스킬을 명시로 부르는 문법은 미확인이다.
 - `codex debug prompt-input` 은 모델 입력을 네트워크 없이 보여 준다. 지시 파일 · 스킬이 들어갔는지 확인할 때 쓴다.
 
+## 스킬 폴더와 플러그인
+
+[aw 찾기](../../../docs/cli.md#aw-찾기)와 [ADR 0021](../../../docs/adr/0021-plugin-manifests-and-aw-location.md) 의 Codex 쪽이다. 확인한 판은 codex-cli 0.177.1 이다.
+
+| 항목 | 방법 | 근거 |
+| --- | --- | --- |
+| 플러그인 매니페스트 | `.codex-plugin/plugin.json`(`skills: "./skills/"`, `interface`) · 마켓플레이스 목록 `.agents/plugins/marketplace.json`(`source: local`, `path: "./"`) | 실측(설치 성공) |
+| 설치 | `codex plugin marketplace add <저장소 경로>` → `codex plugin add agent-workflow@agent-workflow`. 범위 선택이 없어 사용자 단위로 모든 프로젝트에 쓰인다 | 실측(격리 `CODEX_HOME`) |
+| 캐시 | `<CODEX_HOME>/plugins/cache/agent-workflow/agent-workflow/<버전>/` 에 저장소 전체를 복사한다 | 실측 |
+| 스킬 이름 | `agent-workflow:<스킬>` | 실측(`codex debug prompt-input` 의 스킬 목록) |
+| 스킬 폴더 | 모델 입력의 스킬 목록이 스킬마다 `SKILL.md` 경로를 준다(뿌리 표 `rN` + 상대 경로). 그 파일의 폴더가 `<스킬 폴더>` 다 | 실측(`codex debug prompt-input`) |
+| 설치 기록 | `<CODEX_HOME>/config.toml` 의 `[plugins."agent-workflow@<마켓플레이스>"]` `enabled`(설정 폴더는 `CODEX_HOME`, 없으면 `~/.codex`) | 실측. 읽는 코드는 `plugin.py` |
+
+- Codex 플러그인은 사용자 단위라, 한 프로젝트라도 링크 설치를 쓰면 그 프로젝트에서 두 방식이 겹친다. 두 런타임을 같이 쓰는 사람은 체크아웃 링크 설치를 쓴다(ADR 0019 의 2번 표).
+- 실제 세션은 격리 환경에 로그인이 없어 띄우지 못했다. 스킬을 부른 뒤 모델이 `aw` 를 찾아 실행하는지는 확인하지 못했다.
+
 ## 가드 차이
 
 | 항목 | Claude Code | Codex |
