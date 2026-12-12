@@ -123,6 +123,12 @@ class CheckTest(GuardTestBase):
         prof = {**self.prof, "_project_root": str(self.workspace)}
         self.assertFalse(guard.check("implement", "fs.write", str(self.workspace / "a.py"), prof)[0])
 
+    def test_profile_in_worktree_still_allows_workspace_writes(self):
+        main = self.workspace.with_name("main")
+        prof = {**self.prof, "_project_root": str(self.workspace), "_main_checkout": str(main)}
+        self.assertTrue(guard.check("implement", "fs.write", str(self.workspace / "a.py"), prof)[0])
+        self.assertFalse(guard.check("implement", "fs.write", str(main / "a.py"), prof)[0])
+
 
 class ClassifyTest(unittest.TestCase):
     CASES = [

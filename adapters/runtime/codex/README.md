@@ -1,74 +1,42 @@
-# codex 런타임 어댑터 — runtime/v1 대응표
+# Codex 런타임 어댑터
 
-- 상태: 문서만(구현 없음, [ADR 0001](../../../docs/adr/0001-scope-one-executable-path.md))
-- 계약: [runtime/v1](../../../contracts/runtime/v1/README.md)
-- 근거: 런타임 조사(조사 기록 원본은 저장소에 담지 않는다). 대상 판 codex-cli 0.166.0
-- 확인 범위: CLI 도움말과 오프라인 입력 조립(`codex debug prompt-input`)만 실측했다. 모델 요청을 보내는 실제 실행은 확인하지 못했다. 공식 문서 원문은 열지 못해 검색 색인 요약으로 읽었다. 허용된 네트워크에서 이 표의 미확인 칸부터 다시 확인한다
+Codex CLI로 [runtime/v1](../../../contracts/runtime/v1/README.md) 역할을 실행한다. 러너와 별개의 세션에서 역할 지시를 읽고 마지막 메시지를 파일로 돌려준다. 설치와 실행은 Codex CLI 0.177.3에서 확인했다.
 
-## 근거 표기
+## 설치와 업데이트
 
-근거 표기: 문서(원문) · 색인(검색 색인 요약) · 소스(`openai/codex@rust-v0.166.0`) · 실측(직접 실행) · 미확인(출처 없음, 추측으로 채우지 않음).
+1. 프로젝트 profile의 `runtime.targets` 에 `codex` 를 넣는다. Orca의 자동 워커를 Codex로 열려면 첫 값에 둔다.
+2. `setup-project` 또는 `aw agents gen --runtime codex --target <프로젝트>` 를 실행한다. 단계 역할 다섯 개를 `.codex/agents/aw-*.toml` 에 만들고 `.codex/hooks.json` 에 쓰기 가드를 등록한다. `--scope user` 를 명시하면 Codex 사용자 설정 폴더에 생성한다.
+3. 대상 프로젝트에서 Codex 세션을 열고 `/hooks` 에서 `agent-workflow guard` 를 검토하고 신뢰한다. `GUARD=attached` 는 설정 파일에 등록했다는 뜻이다. `WARN=codex-hook-review-required` 는 신규 또는 변경된 훅을 검토해야 한다는 뜻이다. 사용자 설정에 기록되는 훅 신뢰와 프로젝트 신뢰는 Codex에서 관리한다. [Codex Hooks](https://learn.chatgpt.com/docs/hooks).
 
-## 연산 대응표
+역할 정의는 설치된 스킬의 파일 경로를 가리킨다. 설치 위치 또는 단계별 모델 · effort를 바꾸면 `setup-project update` 또는 `setup-project models` 로 다시 생성한다. 생성 표시가 없는 역할 파일과 다른 훅 설정은 보존한다.
 
-| runtime/v1 연산 | codex 명령 · 방법 | 출력 대응 | 근거 |
-| --- | --- | --- | --- |
-| `headless_run` | `codex exec -C <workspace> [-m <모델>] [-c model_reasoning_effort="<effort>"] --json -o <마지막 메시지 파일> [--output-schema <스키마>] -s <sandbox> "<프롬프트>"` | `OUTPUT` = `-o` 파일. `SESSION` = JSONL 이벤트 `thread.started` 의 `thread_id`(재개 ID 와 같은지는 미확인). `TOKENS` = `turn.completed.usage` 의 `input_tokens` + `cached_input_tokens`. 실패는 `turn.failed` · `error` 이벤트 | 실측(도움말) · 색인. 실행 실측은 실패(프록시 차단) |
-| `spawn_role` | 서브에이전트 정의 `.codex/agents/<role>.toml` 을 둔다. 세션 안에서 서브에이전트를 부르는 방법은 미확인이다. 그래서 `headless_run` 에 역할 지시(`developer_instructions`)를 프롬프트 앞에 붙여 따로 세션으로 띄운다 | `INSTANCE` = 인스턴스 이름, `SESSION` = 그 세션 ID | 소스(역할 파일 꼴) · 미확인(세션 안 호출) |
-| `resume_role` | `codex exec resume <SESSION_ID> "<메시지>"` | `RESUMED=yes`. 세션 ID 를 모르면 `RESUMED=no`. `--last`(현재 폴더의 최근 세션)는 쓰지 않는다. 다른 역할의 세션을 잡을 수 있다 | 실측(도움말). 재개 결과는 미확인 |
-| `launch_session` | `interactive`: `codex -C <workspace> "<프롬프트>"` 를 사람이 새 터미널에서 실행한다(`LAUNCHED=no` · `SURFACE=manual` · `MANUAL`). `background`: 대응 명령 없음 → `manual` | 대화형 세션 ID 를 스크립트로 얻는 방법은 미확인 | 실측(도움말) |
-| `model_for` | profile `models.<tier>.codex` → `-m <모델>`. effort 는 `-c model_reasoning_effort="<값>"` 또는 `~/.codex/config.toml`. 서브에이전트는 정의 파일의 `model` · `model_reasoning_effort`, 없으면 부모 값 · `agents.default_subagent_model` | `MODEL` · `EFFORT` · `MODEL_SOURCE` | 실측(도움말) · 색인 |
-| `context_usage` | headless: `turn.completed.usage` 합. 창 크기: 내장 모델 목록의 `context_window` · `effective_context_window_percent`. 대화형: `/status` 가 보여 주지만 스크립트로 읽는 방법은 미확인 | `CONTEXT_PCT` 계산식은 미확인이다. `WINDOW_SOURCE=observed` 대신 `assumed` 로 내고 `REASON=ratio-formula-unverified` | 색인 · 실측(모델 목록) |
-| `session_state` | 대응 명령 미확인 | `STATE=unknown` | 미확인 |
-| `close_session` | 대화형 세션을 닫는 명령 미확인. headless 는 끝나면 스스로 닫힌다 | `CLOSED=manual` | 미확인 |
-| `tool_available` | MCP 서버는 `codex mcp` 하위 명령으로 관리한다. 세션 안에서 도구 연결을 확인하는 방법은 미확인 | `AVAILABLE=unknown` | 실측(도움말) · 미확인 |
-| `install_guard` | 역할 정의: `.codex/agents/<role>.toml`(필수 `name` · `description` · `developer_instructions`, 모르는 키는 거부). 가드: `hooks.json` 또는 `config.toml` 의 `[hooks]` 에 `pre-tool-use` 훅을 두고, 거부는 `hookSpecificOutput.permissionDecision: "deny"` | `GUARD=attached`. 훅마다 신뢰 기록(`enabled` · `trusted_hash`)이 사용자 설정에 남아 처음 한 번 신뢰를 받아야 한다. `RESTART` 는 미확인 | 색인 · 소스 · 실측(설정 키) |
-| `usage_limits` | 대응 미확인 | 빈 값 | 미확인 |
+## 역할 실행과 재개
 
-## 지시 파일 · 스킬
+```sh
+aw runtime spawn_role --runtime codex --role implement \
+  --instance implement-w-0001-1 --workspace "$workspace" --tier deep --input "@$input_file"
+aw runtime resume_role --runtime codex --instance implement-w-0001-1 --message "@$reply_file"
+```
 
-- 지시 파일: Codex 는 프로젝트 루트부터 현재 폴더까지 폴더마다 `AGENTS.override.md` → `AGENTS.md` 순으로 하나를 읽어 이어 붙인다. 합계가 `project_doc_max_bytes`(기본 32 KiB)를 넘으면 더하지 않는다(색인 · 소스). 이 저장소는 지시를 `AGENTS.md` 에 쓴다([ADR 0005](../../../docs/adr/0005-agents-md-entry.md)).
-- 스킬: Codex 는 `.agents/skills` 를 읽는다(색인 · 소스 · 실측). 스킬 목록(이름 · 설명 · 경로)이 모델 입력에 들어간다. 사용자가 스킬을 명시로 부르는 문법은 미확인이다.
-- `codex debug prompt-input` 은 모델 입력을 네트워크 없이 보여 준다. 지시 파일 · 스킬이 들어갔는지 확인할 때 쓴다.
+- 프로젝트 profile을 읽은 위치에 역할 파일이 없으면 메인 체크아웃과 Codex 사용자 설정 폴더에서 찾는다. 실행할 작업 공간은 `--workspace` 로 넘긴다. 역할의 `aw` 호출과 훅에는 같은 프로젝트 profile 경로를 넘긴다.
+- 새 역할은 `codex exec --json` 으로 띄운다. `thread.started.thread_id` 를 인스턴스 이름에 연결하고 `--output-last-message` 의 파일 경로를 `OUTPUT` 으로 돌려준다. `aw report apply` 에 넘길 것은 이 파일이다. 프롬프트는 파일에서 읽어 stdin으로 전달한다. [Codex 비대화형 실행](https://learn.chatgpt.com/docs/non-interactive-mode).
+- 인스턴스 기록은 `<state_dir>/runtime/codex/instances/` 에 있다. 같은 이름과 작업 공간으로 다시 요청하면 이전 시작 결과를 돌려준다. 시작 결과가 확인되지 않거나 다른 작업 공간에서 같은 이름을 쓰면 `ERROR=instance-conflict` 를 낸다. 기록이 없으면 `RESUMED=no` 다. 이때 러너가 계약의 인계 이름 규칙으로 이어 간다.
+- 재개는 기록된 UUID로 `codex exec resume` 을 호출한다. 모델 · effort · 작업 공간은 시작할 때 고른 값을 쓴다. 별도 하위 역할도 같은 CLI로 띄운다.
+- `--model` 은 명시한 값을 쓴다. 생략하면 `--tier` 에 해당하는 profile 모델을 읽으며, 등급도 생략하면 생성된 역할 정의의 모델을 쓴다. `--effort` 는 인자, 생성된 역할 정의 순서로 고른다. 값이 비어 있으면 Codex 기본값이 적용된다.
+- 셸과 파일 편집 권한은 Codex 설정을 따른다. 역할에 필요한 작업 공간과 작업 기록 경로의 쓰기 권한을 실행 전 확인한다. 신뢰된 가드는 셸과 `apply_patch` 의 쓰기 경로를 guard-policy/v1로 판정한다. 가드의 판정 범위와 Codex 권한은 별도로 적용된다. [Codex 도구 훅 범위](https://learn.chatgpt.com/docs/hooks#tool-coverage).
+
+## 연산
+
+| 연산 | 동작 |
+| --- | --- |
+| `headless_run` | `aw runtime headless_run --runtime codex`. 세션 UUID로 재개할 수 있다. `--schema` 는 Codex 출력 스키마에 넘긴다. `--max-turns` 는 Codex에서 지원하지 않아 입력 오류를 낸다 |
+| `model_for` | `aw runtime model_for --runtime codex --tier <등급>`. 모델만 등급으로 조회한다. 역할 effort는 역할 설정에서 읽는다 |
+| `launch_session` | Orca에서는 기존 Orca 세션 연산을 쓴다. 자체 터미널에서는 `SURFACE=manual` 과 실행 명령을 낸다 |
+| `session_state` · `close_session` | 현재 터미널의 Codex 세션은 `working` 으로 표시한다. 다른 세션은 `unknown` 이다. 자체 터미널을 닫는 일은 수동이다 |
+| `context_usage` | `aw context-usage --runtime codex`. `self` · `session:<UUID>` · `instance:<이름>` 의 저장된 대화 기록에서 마지막 모델 요청의 입력 토큰과 컨텍스트 창을 잰다. 측정 자료가 없으면 `HANDOFF=unknown` 이다. 역할 스킬은 작업 단위를 마칠 때 이 명령으로 잰다 |
+| `tool_available` · `usage_limits` | 도구 연결은 `AVAILABLE=unknown` 을 낸다. 사용 한도 조회는 지원하지 않는다 |
 
 ## 스킬 폴더와 플러그인
 
-[aw 찾기](../../../docs/cli.md#aw-찾기)와 [ADR 0021](../../../docs/adr/0021-plugin-manifests-and-aw-location.md) 의 Codex 쪽이다. 확인한 판은 codex-cli 0.177.1 이다.
-
-| 항목 | 방법 | 근거 |
-| --- | --- | --- |
-| 플러그인 매니페스트 | `.codex-plugin/plugin.json`(`skills: "./skills/"`, `interface`) · 마켓플레이스 목록 `.agents/plugins/marketplace.json`(`source: local`, `path: "./"`) | 실측(설치 성공) |
-| 설치 | `codex plugin marketplace add <저장소 경로>` → `codex plugin add agent-workflow@agent-workflow`. 범위 선택이 없어 사용자 단위로 모든 프로젝트에 쓰인다 | 실측(격리 `CODEX_HOME`) |
-| 캐시 | `<CODEX_HOME>/plugins/cache/agent-workflow/agent-workflow/<버전>/` 에 저장소 전체를 복사한다 | 실측 |
-| 스킬 이름 | `agent-workflow:<스킬>` | 실측(`codex debug prompt-input` 의 스킬 목록) |
-| 스킬 폴더 | 모델 입력의 스킬 목록이 스킬마다 `SKILL.md` 경로를 준다(뿌리 표 `rN` + 상대 경로). 그 파일의 폴더가 `<스킬 폴더>` 다. 플러그인 설치에서는 캐시 폴더이고, 모델은 그 경로로 `aw` 를 찾아 실행했다 | 실측(`codex debug prompt-input`, 실제 세션) |
-| 설치 기록 | `<CODEX_HOME>/config.toml` 의 `[plugins."agent-workflow@<마켓플레이스>"]` `enabled`(설정 폴더는 `CODEX_HOME`, 없으면 `~/.codex`) | 실측. 읽는 코드는 `plugin.py` |
-
-- Codex 플러그인은 사용자 단위라, 한 프로젝트라도 링크 설치를 쓰면 그 프로젝트에서 두 방식이 겹친다. 두 런타임을 같이 쓰는 사람은 체크아웃 링크 설치를 쓴다(ADR 0019 의 2번 표).
-- 실제 세션(`codex exec -s read-only`)에서 `agent-workflow:setup-project` 의 check 모드가 캐시의 `scripts/aw` 로 끝까지 돌았다(2026-12-12). 제거하면 캐시에는 빈 폴더가 남았다.
-
-## 가드 차이
-
-| 항목 | Claude Code | Codex |
-| --- | --- | --- |
-| 역할별 도구 허용 · 거부 목록 | 정의 파일 `tools` · `disallowedTools` | 미확인. 색인은 sandbox · 승인 · MCP 를 부모에게서 물려받는다고만 한다 |
-| 도구 호출 전 차단 | `PreToolUse` 훅, JSON `permissionDecision` | `pre-tool-use` 훅, `hookSpecificOutput.permissionDecision: "deny"`. `ask` 는 아직 지원하지 않는다(색인) |
-| 끝내기 거부 | `Stop` 훅 종료 코드 2 | `Stop` 의 `block` 은 거부하지 않고 이유를 새 프롬프트로 이어 간다(색인) |
-
-- Codex 에서는 역할별 도구 제한을 정의 파일로 걸 수 있는지 모른다. 그래서 쓰기 가드는 훅 판정에만 기댄다. 훅 판정기는 훅 입력에서 역할 이름을 알아야 하는데, Codex 훅 입력에 역할(서브에이전트) 이름이 들어 있는지는 미확인이다. 역할을 따로 headless 세션으로 띄우면, 그 세션의 환경 변수(`AW_ROLE=<role>`)로 역할을 넘긴다.
-
-## 미확인 칸 (다시 확인할 것)
-
-1. `thread.started.thread_id` 가 `codex exec resume` 의 세션 ID 와 같은가.
-2. 세션 안에서 서브에이전트를 띄우고 이어 가는 방법. 확인되면 `spawn_role` · `resume_role` 을 `tool` 꼴로 바꿀 수 있다.
-3. 컨텍스트 사용률 계산식(`effective_context_window_percent` 를 어떻게 적용하는가).
-4. 대화형 세션의 상태 읽기와 닫기.
-5. 훅 입력에 역할 이름이 있는가. 새 훅의 신뢰를 받은 뒤 세션을 다시 시작해야 하는가.
-6. 상태 + 인계 파일 + 스킬만으로 다음 행동을 맞게 정하는가(런타임 조사 실측 c 의 Codex 칸).
-
-## 알려진 함정
-
-1. **`--last` 금지**: 현재 폴더의 최근 세션을 잡는다. 같은 작업 공간에서 역할 여럿이 돌면 다른 역할의 세션을 잇는다.
-2. **역할 파일의 모르는 키는 오류**: Claude Code 와 달리 정의 파일에 모르는 키가 있으면 거부한다. `install_guard` 는 Codex 가 받는 키만 쓴다.
-3. **훅 신뢰**: 새 훅은 사용자가 한 번 신뢰해야 돈다. 신뢰를 건너뛰는 플래그(`--dangerously-bypass-hook-trust`)는 쓰지 않는다. 쓰면 가드가 아닌 훅도 확인 없이 돈다.
-4. **네트워크 정책**: 프록시가 모델 요청 앞 단계(`workspace routing discovery`)에서 막으면 인증이 맞아도 실행이 실패한다. `codex doctor` 로 인증과 네트워크를 따로 본다.
+- Codex 플러그인은 사용자 단위로 설치되며, `agent-workflow:<스킬>` 이름으로 표시된다. 스킬과 `aw` 는 플러그인 캐시의 같은 버전을 사용한다. [설치](../../../README.md#런타임-플러그인) · [aw 찾기](../../../docs/cli.md#aw-찾기).
+- 체크아웃으로 설치하면 `.agents/skills` 에 프로젝트 링크를 둔다. `codex debug prompt-input` 에서 스킬 목록과 프로젝트 지시가 들어왔는지 확인할 수 있다. [배포 방식](../../../docs/adr/0019-distribution-and-core-boundary.md).

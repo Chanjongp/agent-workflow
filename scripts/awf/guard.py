@@ -167,7 +167,7 @@ def write_roots(role: str, policy: dict, state: dict, prof: dict) -> list[str]:
                         continue
                     cap_path = Path(workspace) / cap_path
                 out.append(os.path.realpath(cap_path))
-    main = prof.get("_project_root")
+    main = prof.get("_main_checkout") or prof.get("_project_root")
     if main:
         out = [r for r in out if r != os.path.realpath(main)]
     return out

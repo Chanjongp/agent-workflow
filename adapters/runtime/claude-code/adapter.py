@@ -21,8 +21,9 @@ import tempfile
 import time
 from pathlib import Path
 
-from awf import REPO_ROOT, frontmatter, fsutil
+from awf import REPO_ROOT, fsutil
 from awf import profile as profile_mod
+from awf.roles import read_roles
 
 NAME = "claude-code"
 CLI = "claude"
@@ -70,7 +71,6 @@ TAIL_BYTES = 1 << 20
 RECENT_TOOL_USES = 16
 HOOK_STATE_TTL_DAYS = 30
 
-ROLE_FIELDS = ("name", "description", "stage", "tier", "skill", "capabilities")
 USAGE_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 
 
@@ -163,36 +163,6 @@ def effort_for(prof: dict | None, role: str) -> dict:
 
 
 # ---------------------------------------------------------------- agents gen (install_guard)
-
-
-def read_roles(roles_dir: Path) -> tuple[list[dict], list[str]]:
-    """roles/*.md 를 읽는다. (쓸 수 있는 역할 목록, 경고 목록)."""
-    roles, bad = [], []
-    tiers = tuple(profile_mod.DEFAULTS["models"])
-    for f in sorted(Path(roles_dir).glob("*.md")):
-        if f.name == "README.md":
-            continue
-        try:
-            data, body = frontmatter.split(f.read_text(encoding="utf-8"))
-        except (OSError, frontmatter.FrontmatterError) as exc:
-            bad.append(f"bad-role:{f.name}:{exc}")
-            continue
-        missing = [k for k in ROLE_FIELDS if not data.get(k)]
-        if missing:
-            bad.append(f"bad-role:{f.name}:필드 없음 {'/'.join(missing)}")
-            continue
-        if data["name"] != f.stem:
-            bad.append(f"bad-role:{f.name}:name 이 파일 이름과 다르다")
-            continue
-        if data["tier"] not in tiers:
-            bad.append(f"bad-role:{f.name}:모르는 등급 {data['tier']}")
-            continue
-        caps = data["capabilities"]
-        data["capabilities"] = [caps] if isinstance(caps, str) else list(caps)
-        data["body"] = body
-        data["source"] = f
-        roles.append(data)
-    return roles, bad
 
 
 def tools_for(capabilities: list[str], prof: dict | None) -> tuple[list[str] | None, list[str], list[str]]:

@@ -71,7 +71,7 @@
 | 종류 | 구현 | 문서(대응표)만 |
 | --- | --- | --- |
 | 오케스트레이터 | `inline` — 같은 세션이 감독 · 러너, 역할은 서브에이전트. `orca` — 러너를 따로 워커 세션으로 띄운다([ADR 0013](docs/adr/0013-orca-orchestrator.md)) | — |
-| 런타임 | `claude-code` — 역할 정의 생성, 컨텍스트 사용률, 쓰기 가드 훅 | `codex` |
+| 런타임 | `claude-code` · `codex` — 역할 정의 생성, 역할 실행 · 재개, 컨텍스트 측정, 쓰기 가드 훅 | — |
 | 트래커 | `local` — 작업 항목 · 기록 · 전달물을 마크다운 파일과 로컬 Git으로 관리. `github` — 기존 이슈의 분석 기록 · 결정 · 수용 기준 갱신을 지원 | [GitHub의 나머지 연산](adapters/tracker/github/README.md#1단계-구현-범위) |
 | 설계 원본 | `egm` · `markdown-prd` 변환기 | — |
 
@@ -121,7 +121,7 @@ python3.13 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" p
 
 그다음 대상 프로젝트에서 Claude Code 를 열고 `supervise` 스킬로 요청을 넘긴다. 작업 항목 하나만 돌릴 때는 `run-item` 스킬을 쓴다.
 
-처음 연결할 때는 `setup-project` 에서 계층별 모델과 effort 를 고를 수 있다. 이미 연결했다면 `setup-project models` 로 바꾼다. `runtime.targets = ["claude-code", "codex"]` 는 두 런타임에 스킬을 연결한다. Orca의 자동 워커는 첫 런타임을 쓰고, 별도로 여는 세션은 `--runtime` 으로 선택할 수 있다. 단계 역할 생성과 호출은 Claude Code 경로가 구현돼 있다. [계층별 세션 열기](docs/cli.md#계층별-세션-열기).
+처음 연결할 때는 `setup-project` 에서 계층별 모델과 effort 를 고를 수 있다. 이미 연결했다면 `setup-project models` 로 바꾼다. `runtime.targets = ["claude-code", "codex"]` 는 두 런타임에 스킬과 단계 역할을 연결한다. Orca의 자동 워커는 첫 런타임을 쓰고, 별도로 여는 세션은 `--runtime` 으로 선택할 수 있다. [계층별 세션 열기](docs/cli.md#계층별-세션-열기) · [Codex 설치 확인](adapters/runtime/codex/README.md#설치와-업데이트).
 
 ## 확인
 

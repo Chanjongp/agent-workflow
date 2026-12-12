@@ -11,6 +11,7 @@
 
 - 파일: `<프로젝트 루트>/.agent-workflow/profile.toml`. TOML([ADR 0004](../../../docs/adr/0004-toml-profile.md)).
 - 찾는 순서: 인자로 받은 경로 → 환경 변수 `AW_PROFILE` → 현재 폴더부터 위로 올라가며 `.agent-workflow/profile.toml`.
+- 연결된 Git 작업 트리에서 이 순서로 profile을 찾지 못하면 메인 체크아웃의 `.agent-workflow/profile.toml` 을 읽는다.
 - 사용자가 쓴 파일을 먼저 검사한 뒤 `DEFAULTS` 와 합친다. 쓰지 않은 키는 기본값을 쓴다.
 - 개인 덮어쓰기 파일(`profile.local.toml`)이 있으면 팀 profile 위에 합친 뒤 검사한다. 아래 "개인 덮어쓰기" 절.
 

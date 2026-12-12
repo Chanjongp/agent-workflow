@@ -42,7 +42,7 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
 2. 지금 상태를 본다. 쓰지 않는다.
    - profile: `<대상>/.agent-workflow/profile.toml` 이 있는가.
    - 링크: `<python> <agent-workflow>/scripts/link-skills.py <대상> --runtime <런타임> --dry-run` 의 `skip` · `link` · `충돌` · `겹침` 줄. `겹침` 이 난 런타임은 플러그인 설치다.
-   - 역할 정의: `<대상>/.claude/agents/aw-*.md` 가 있는가.
+   - 역할 정의: 런타임별 역할 파일이 있는가([Claude Code](../../adapters/runtime/claude-code/README.md) · [Codex](../../adapters/runtime/codex/README.md)).
 3. profile 이 없으면 초안을 만든다([references/profile-draft.md](references/profile-draft.md)).
    1. 프로젝트 파일에서 값을 읽어 초안을 채운다. 읽지 못한 값은 기본값을 쓰고 초안에 쓰지 않는다.
    2. 사람이 정해야 하는 값만 묻는다. 한 번에 하나씩, 권장안을 첫째로 둔다.
@@ -60,15 +60,16 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
    - `충돌` 줄이 있으면 그 경로를 지우거나 덮지 않는다. 경로와 지금 내용(다른 링크 대상 · 일반 폴더)을 보이고 사람에게 정하게 한다.
    - `겹침` 줄은 그 런타임이 플러그인 설치라는 뜻이다. 링크하지 않은 것이 맞다. 그 런타임에 남아 있는 옛 링크가 있으면 `--unlink` 로 지울지 묻는다.
    - 종료 코드가 1 이면 충돌이나 겹침이 남은 것이다. `충돌` 만 결과 줄의 확인 필요로 남긴다.
-6. 역할 정의와 훅을 만든다. `runtime.targets` 에 `claude-code` 가 있을 때만 한다(`codex` 어댑터는 생성기가 없다).
+6. `runtime.targets` 에 있는 런타임마다 역할 정의와 훅을 만든다.
 
    ```sh
-   aw agents gen --runtime claude-code --target <대상>
+   aw agents gen --runtime <런타임> --target <대상>
    ```
 
    - `--scope user` 를 쓰지 않는다. 사용자 단위 폴더에 쓰지 않는다.
    - `SKIPPED` 에 있는 파일은 생성 표지가 없는 사람 파일이다. 덮지 않고 결과 줄에 남긴다.
    - `WARN` 줄은 그대로 결과 줄에 옮긴다. 종료 5 면 읽지 못한 역할 파일이 있다.
+   - `WARN=codex-hook-review-required` 면 Codex에서 가드 훅을 검토하고 신뢰하는 방법을 알린다. [Codex 설치 확인](../../adapters/runtime/codex/README.md#설치와-업데이트).
    - 플러그인 설치면 훅이 플러그인 캐시의 판 폴더를 가리킨다. 플러그인을 업데이트하면 `update` 로 다시 만들어야 한다고 알린다.
 7. 끝 검사를 한다.
    1. `aw profile check` 를 다시 돌린다. `WARN=dual-install` 줄이 있으면 확인 필요로 남긴다.
@@ -81,13 +82,13 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
 1. 연결 절차 1 · 2 · 4단계로 준비물과 기존 profile 을 확인한다. profile 이 없으면 처음 연결 절차로 간다.
 2. `aw profile show --json` 에서 적용 중인 `runtime.targets` · `orchestrator.kind` · `models` · `efforts` 와 개인 파일 경로를 확인한다. [계층별 모델 선택](references/profile-draft.md#계층별-모델과-effort-선택)에 따라 변경할 값만 고른다.
 3. 변경할 파일과 줄을 보이고 확인받는다. 선택한 모델 · effort 키만 고치고 `aw profile check` 를 돌린다. 검사가 실패하면 이번 변경을 되돌리고 위반을 알린다.
-4. Claude Code의 L3a 모델이나 effort 가 바뀌면 연결 절차 6단계로 역할 정의를 다시 만든다. 적용값은 `aw profile show --json` 으로 확인하고, 연결 절차 7.3과 출력 규칙에 따라 보고한다.
+4. L3a 모델이나 effort 가 바뀐 런타임의 역할 정의를 연결 절차 6단계로 다시 만든다. 적용값은 `aw profile show --json` 으로 확인하고, 연결 절차 7.3과 출력 규칙에 따라 보고한다.
 
 ## 절차 — update · check · unlink
 
 - `update`: 1 · 2단계를 하고 5 · 6 · 7단계를 한다. profile 은 쓰지 않는다. 4단계 검사가 실패하면(새 판에서 키가 바뀐 경우) 위반과 옮기는 방법을 CHANGELOG 에서 찾아 보이고, 고칠지는 사람이 정한다.
 - `check`: 1 · 2단계와 `aw profile check` 만 한다. 쓰는 명령을 돌리지 않는다.
-- `unlink`: 사람에게 대상과 지울 링크 목록(`--unlink --dry-run` 출력)을 보이고 확인받은 뒤 `link-skills.py <대상> --runtime all --unlink` 를 돌린다. profile · 역할 정의 · 상태 · 기록은 지우지 않는다. 역할 정의(`.claude/agents/aw-*.md`)를 지울지는 사람에게 묻는다.
+- `unlink`: 사람에게 대상과 지울 링크 목록(`--unlink --dry-run` 출력)을 보이고 확인받은 뒤 `link-skills.py <대상> --runtime all --unlink` 를 돌린다. profile · 역할 정의 · 상태 · 기록은 지우지 않는다. 생성한 역할 정의를 지울지는 사람에게 묻는다.
 
 ## 출력
 
@@ -100,7 +101,7 @@ INSTALL: link | plugin(<런타임>)
 AW_HOME: <agent-workflow 루트> (<체크아웃이면 git describe --tags --always, 플러그인이면 매니페스트 version>)
 PROFILE: created | kept | updated | invalid
 LINKS: <runtime>=<link 수>/<skip 수>/<충돌 수>
-AGENTS: <ROLE_FILES> | n/a
+AGENTS: <runtime>=<ROLE_FILES> | n/a
 RESTART: yes | no
 확인 필요: <한 줄씩. 없으면 없음>
 다음: <대상>에서 런타임 세션을 열고 supervise 로 요청을 넘긴다
@@ -125,5 +126,5 @@ RESTART: yes | no
 - [references/profile-draft.md](references/profile-draft.md) — profile 초안을 채우는 법과 묻는 질문
 - [contracts/profile/v1](../../contracts/profile/v1/README.md) — 키 · 기본값 전체 표, 개인 덮어쓰기
 - [docs/cli.md](../../docs/cli.md) — `aw profile` · `aw agents gen`
-- [adapters/runtime/claude-code/README.md](../../adapters/runtime/claude-code/README.md) — 생성 파일 배치 · 훅
+- 런타임별 생성 파일과 훅 — [Claude Code](../../adapters/runtime/claude-code/README.md) · [Codex](../../adapters/runtime/codex/README.md)
 - [ADR 0019](../../docs/adr/0019-distribution-and-core-boundary.md) — 설치 방식 · core 와 사용자 값의 경계

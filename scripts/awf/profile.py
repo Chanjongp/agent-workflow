@@ -1,6 +1,6 @@
 """프로젝트 설정(profile/v1)을 읽고 기본값을 채운다.
 
-찾는 순서: 인자로 받은 경로 → 환경변수 AW_PROFILE → <프로젝트 루트>/.agent-workflow/profile.toml.
+찾는 순서: 인자로 받은 경로 → 환경변수 AW_PROFILE → 현재 폴더부터 위로 → 메인 체크아웃.
 
 개인 덮어쓰기(profile.local.toml)는 팀 profile 위에 합친다. 낮은 쪽부터:
 메인 체크아웃의 .agent-workflow/profile.local.toml → 찾은 profile 옆의 profile.local.toml → 환경변수 AW_PROFILE_LOCAL.
@@ -139,6 +139,9 @@ def find(explicit: str | os.PathLike | None = None, start: Path | None = None) -
         candidate = folder / PROFILE_RELPATH
         if candidate.exists():
             return candidate
+    main = _main_checkout(here)
+    if main and (main / PROFILE_RELPATH).is_file():
+        return main / PROFILE_RELPATH
     raise ProfileError(f"{PROFILE_RELPATH} 를 찾지 못했다(AW_PROFILE 로 지정할 수 있다)")
 
 
@@ -166,7 +169,7 @@ def _main_checkout(start: Path) -> Path | None:
     return Path(top.strip()) if top and top.strip() else None
 
 
-def find_local(profile_path: Path) -> list[Path]:
+def find_local(profile_path: Path, *, main: Path | None = None) -> list[Path]:
     """합칠 개인 덮어쓰기 파일. 낮은 우선순위부터. AW_PROFILE_LOCAL 이 가리키는 파일이 없으면 오류."""
     explicit = None
     if os.environ.get(LOCAL_ENV):
@@ -174,7 +177,8 @@ def find_local(profile_path: Path) -> list[Path]:
         if not explicit.is_file():
             raise ProfileError(f"{LOCAL_ENV} 가 가리키는 개인 profile 파일이 없다: {explicit}")
     candidates = [profile_path.parent / LOCAL_NAME]
-    main = _main_checkout(profile_path.parent.parent) if profile_path.parent.is_dir() else None
+    if main is None and profile_path.parent.is_dir():
+        main = _main_checkout(profile_path.parent.parent)
     if main:
         candidates.insert(0, main / PROFILE_RELPATH.parent / LOCAL_NAME)
     found: list[Path] = []
@@ -210,7 +214,9 @@ def read_local(path: Path) -> dict:
 def load(explicit: str | os.PathLike | None = None, *, slug: str = "_", strict: bool = True) -> dict:
     path = find(explicit)
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
-    local_paths = find_local(path)
+    project_root = path.parent.parent
+    main = _main_checkout(project_root)
+    local_paths = find_local(path, main=main or project_root)
     errors: list[str] = []
     for local in local_paths:
         local_raw = read_local(local)
@@ -223,7 +229,9 @@ def load(explicit: str | os.PathLike | None = None, *, slug: str = "_", strict: 
     prof = _merge(DEFAULTS, raw)
     prof["_path"] = str(path)
     prof["_local_paths"] = [str(p) for p in local_paths]
-    prof["_project_root"] = str(path.parent.parent)
+    prof["_project_root"] = str(project_root)
+    if main and main.resolve() != project_root.resolve():
+        prof["_main_checkout"] = str(main)
     if not prof["project"]["name"]:
         prof["project"]["name"] = path.parent.parent.name
     prof["paths"] = expand_paths(prof, slug=slug)

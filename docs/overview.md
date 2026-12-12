@@ -179,7 +179,7 @@
 | 종류 | 구현 | 문서만 |
 | --- | --- | --- |
 | 오케스트레이터(`backend/v1`) | `inline`: 같은 세션이 감독 · 러너를 하고 역할은 서브에이전트. Run · Task · 게이트 · 메시지는 `state_dir` 의 파일. `orca`: 러너를 orca 워커 세션으로 띄우고 감독은 메일로 깨어난다. 새 감독 세션 띄우기 · 닫기(runtime/v1 세션 연산)도 낸다([ADR 0013](adr/0013-orca-orchestrator.md)) | — |
-| 런타임(`runtime/v1`) | `claude-code`: 역할 정의 생성, 모델 등급, 컨텍스트 사용률, headless 실행 | `codex`: 대응표 |
+| 런타임(`runtime/v1`) | `claude-code` · `codex`: 역할 정의 생성, 실행 · 재개, 모델 등급, 컨텍스트 측정, 쓰기 가드 | — |
 | 트래커(`tracker/v1`) | `local`: 작업 항목 · 전달물 · 기록을 마크다운 파일로 | `github`: 쓰기 래퍼 · 가드 대응표(1단계 구현, ADR 0015) |
 | 설계 원본 | `egm` · `markdown-prd`: 변환 대응표 + 변환기 | — |
 

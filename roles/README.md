@@ -1,6 +1,6 @@
 # 단계 역할 정의 (L3a)
 
-역할은 한 단계만 하는 에이전트다. 러너(L3)가 `runtime/v1` 의 `spawn_role` 로 띄운다. 이 폴더의 정의는 런타임 중립이고, 런타임 어댑터가 런타임 형식으로 생성한다(Claude Code: `aw agents gen --runtime claude-code --target <프로젝트>`).
+역할은 한 단계만 하는 에이전트다. 러너(L3)가 `runtime/v1` 의 `spawn_role` 로 띄운다. `aw agents gen --runtime <런타임> --target <프로젝트>` 은 이 폴더의 원본을 런타임 형식으로 생성한다.
 
 ## 파일 형식
 

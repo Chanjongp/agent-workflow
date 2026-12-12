@@ -1,6 +1,6 @@
 # 0001 실행 경로 하나만 구현한다
 
-- 상태: 일부 대체됨(→ [0013](0013-orca-orchestrator.md), [0019](0019-distribution-and-core-boundary.md)) · 2026-12-09. 오케스트레이터는 inline 과 orca 둘을 구현한다. 런타임 · 트래커는 이 결정 그대로다. 2026-12-12: 맥락의 공개 배포 전제는 0019 가 대체한다
+- 상태: 일부 대체됨(→ [0013](0013-orca-orchestrator.md), [0019](0019-distribution-and-core-boundary.md), [0024](0024-codex-runtime.md)) · 2026-12-09. Orca 오케스트레이터와 Codex 런타임을 구현한다. 공개 배포 전제는 0019가 대체한다.
 
 ## 맥락
 

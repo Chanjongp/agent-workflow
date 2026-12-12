@@ -31,7 +31,7 @@ def run_gen(args) -> int:
         if not hasattr(rt, "gen_agents"):
             return fail(f"{rt.NAME} 어댑터는 역할 정의 생성을 구현하지 않았다")
         result = rt.gen_agents(Path(args.roles_dir), target, prof, scope=args.scope)
-    except (profile_mod.ProfileError, adapters.AdapterError, ValueError) as exc:
+    except (profile_mod.ProfileError, adapters.AdapterError, OSError, ValueError) as exc:
         return fail(str(exc))
     bad = result.pop("_bad", 0)
     emit(**result)

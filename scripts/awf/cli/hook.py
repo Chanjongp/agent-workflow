@@ -41,7 +41,7 @@ def run_guard(args) -> int:
     prof, profile_error = None, None
     try:
         prof = _runtime.load_profile_optional(args)
-    except profile_mod.ProfileError as exc:
+    except (profile_mod.ProfileError, OSError, ValueError) as exc:
         profile_error = str(exc)
     try:
         rt = _runtime.runtime_module(args, prof)

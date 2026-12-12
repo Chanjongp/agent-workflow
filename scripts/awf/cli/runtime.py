@@ -1,4 +1,4 @@
-"""aw runtime — runtime/v1 세션 연산(launch_session · session_state · close_session)과 넘겨받음 확인(takeover).
+"""aw runtime — runtime/v1 역할 · 세션 연산과 넘겨받음 확인(takeover).
 
 연산을 내는 쪽은 awf.session.provider 가 고른다: 세션 연산을 내는 오케스트레이터(profile `orchestrator.kind`),
 아니면 런타임 어댑터(`runtime.targets` 의 첫 값). 출력은 `KEY=value` 줄이다.
@@ -9,19 +9,64 @@ from __future__ import annotations
 import inspect
 import shlex
 import sys
+import tempfile
 from pathlib import Path
 
 from .. import adapters
 from .. import fsutil
 from .. import profile as profile_mod
 from .. import session as session_mod
-from ._ops import add_session, backend, op
+from ..backend_base import BackendError
+from . import _runtime
+from ._ops import add_session, backend, op, read_text
 from ._util import emit
 
 
 def register(sub) -> None:
-    p = sub.add_parser("runtime", help="세션 연산(runtime/v1): 새 세션 띄우기 · 상태 · 닫기 · 넘겨받음 확인")
+    p = sub.add_parser("runtime", help="역할 · 세션 연산(runtime/v1)")
     ops = p.add_subparsers(dest="op", required=True)
+
+    o = ops.add_parser("headless_run", help="프롬프트를 끝까지 돌리고 마지막 메시지 파일을 남긴다")
+    _runtime.add_runtime_arg(o)
+    o.add_argument("--workspace", required=True)
+    o.add_argument("--prompt", required=True, help="@<파일> 또는 한 줄 프롬프트")
+    o.add_argument("--out-dir", help="마지막 메시지 폴더(기본: 임시 폴더)")
+    o.add_argument("--name", default="headless")
+    o.add_argument("--tier")
+    o.add_argument("--model")
+    o.add_argument("--effort")
+    o.add_argument("--max-turns", type=int)
+    o.add_argument("--resume", help="재개할 세션 ID")
+    o.add_argument("--schema", help="마지막 메시지의 JSON 스키마 파일")
+    o.set_defaults(func=op(run_headless))
+
+    o = ops.add_parser("spawn_role", help="새 컨텍스트로 역할을 띄운다")
+    _runtime.add_runtime_arg(o)
+    o.add_argument("--role", required=True)
+    o.add_argument("--instance", required=True)
+    o.add_argument("--input", required=True, help="@<역할 입력 파일>")
+    o.add_argument("--workspace")
+    o.add_argument("--tier")
+    o.add_argument("--model")
+    o.add_argument("--effort")
+    o.set_defaults(func=op(run_role))
+
+    o = ops.add_parser("resume_role", help="같은 역할 인스턴스에 메시지를 보낸다")
+    _runtime.add_runtime_arg(o)
+    o.add_argument("--instance", required=True)
+    o.add_argument("--message", required=True, help="@<파일> 또는 한 줄 메시지")
+    o.set_defaults(func=op(run_role))
+
+    o = ops.add_parser("model_for", help="모델 등급을 런타임 모델로 바꾼다")
+    _runtime.add_runtime_arg(o)
+    o.add_argument("--tier", required=True)
+    o.add_argument("--override")
+    o.set_defaults(func=op(run_model))
+
+    o = ops.add_parser("tool_available", help="논리 도구의 연결 여부를 확인한다")
+    _runtime.add_runtime_arg(o)
+    o.add_argument("--tool", required=True)
+    o.set_defaults(func=op(run_tool_available))
 
     o = ops.add_parser("launch_session", help="새 세션을 띄워 프롬프트를 넘긴다(영수증을 쓴다)")
     o.add_argument("--workspace", required=True, help="새 세션의 작업 공간(절대 경로)")
@@ -76,6 +121,79 @@ def _emit(out: dict) -> None:
     emit(**out)
     for w in [warns] if isinstance(warns, str) else warns:
         emit(WARN=w)
+
+
+def _implementation(args, *, require_profile: bool = False):
+    prof = _runtime.load_profile_optional(args)
+    if prof is None and getattr(args, "workspace", None):
+        prof = _runtime.load_profile_optional(args, start=Path(args.workspace).expanduser())
+    if require_profile and prof is None:
+        raise BackendError(2, "profile", "프로젝트 profile 이 필요하다")
+    try:
+        rt = _runtime.runtime_module(args, prof)
+    except adapters.AdapterError as exc:
+        raise BackendError(2, "runtime", str(exc)) from exc
+    impl = getattr(rt, args.op, None)
+    if not callable(impl):
+        raise BackendError(2, "unsupported", f"{rt.NAME} 는 {args.op} 의 CLI 호출을 내지 않는다")
+    return impl, prof, rt
+
+
+def run_headless(args) -> int:
+    impl, prof, rt = _implementation(args)
+    model = args.model
+    try:
+        if args.tier:
+            selected = rt.model_for(prof, args.tier, model)
+            if selected.get("WARN"):
+                emit(WARN=selected["WARN"])
+            model = selected["MODEL"]
+        out_dir = Path(args.out_dir).expanduser() if args.out_dir else tempfile.mkdtemp(prefix="aw-runtime-")
+        workspace = str(Path(args.workspace).expanduser().resolve(strict=True))
+        kw = dict(name=args.name, model=model, effort=args.effort, max_turns=args.max_turns,
+                  resume=args.resume, schema=args.schema)
+        if args.prompt.startswith("@"):
+            out = impl(str(Path(args.prompt[1:]).expanduser()), workspace, out_dir, **kw)
+        else:
+            with tempfile.TemporaryDirectory(prefix="aw-prompt-") as folder:
+                prompt = Path(folder) / "prompt.txt"
+                prompt.write_text(args.prompt, encoding="utf-8")
+                out = impl(str(prompt), workspace, out_dir, **kw)
+    except ValueError as exc:
+        raise BackendError(2, "usage", str(exc)) from exc
+    _emit(out)
+    return int(bool(out.get("ERROR") or out.get("EXIT")))
+
+
+def run_role(args) -> int:
+    impl, prof, _ = _implementation(args, require_profile=True)
+    try:
+        if args.op == "spawn_role":
+            text = read_text(args.input[1:]) if args.input.startswith("@") else args.input
+            out = impl(prof, instance=args.instance, role=args.role, input_text=text, workspace=args.workspace,
+                       tier=args.tier, model=args.model, effort=args.effort)
+        else:
+            text = read_text(args.message[1:]) if args.message.startswith("@") else args.message
+            out = impl(prof, instance=args.instance, message=text)
+    except ValueError as exc:
+        raise BackendError(2, "usage", str(exc)) from exc
+    _emit(out)
+    return int(bool(out.get("ERROR") or out.get("EXIT")))
+
+
+def run_model(args) -> int:
+    impl, prof, _ = _implementation(args)
+    try:
+        _emit(impl(prof, args.tier, args.override))
+    except ValueError as exc:
+        raise BackendError(2, "usage", str(exc)) from exc
+    return 0
+
+
+def run_tool_available(args) -> int:
+    impl, prof, _ = _implementation(args)
+    _emit(impl(prof, args.tool))
+    return 0
 
 
 def run_launch(args) -> int:

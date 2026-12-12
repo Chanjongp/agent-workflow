@@ -171,7 +171,7 @@ rail(36, AT + 16, "어댑터", "도구 차이를 숨김", "adapters/", "", "구�
 NT, TT = AT + 12, AT + 52
 sub = [
     (190, "오케스트레이터 · backend", [("inline", 268, "inline", "구현 · 서브에이전트"), ("orca", 408, "Orca", "구현 · 별도 워커")]),
-    (500, "런타임 · runtime", [("implement", 578, "Claude Code", "구현 · headless"), ("analyze", 718, "Codex", "대응표")]),
+    (500, "런타임 · runtime", [("implement", 578, "Claude Code", "구현 · headless"), ("analyze", 718, "Codex", "구현 · headless")]),
     (810, "트래커 · tracker", [("local", 888, "local", "구현 · 마크다운 파일"), ("ship", 1028, "GitHub", "분석 · 수용 기준")]),
 ]
 for x, lab, ns in sub:

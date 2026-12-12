@@ -104,7 +104,7 @@
   <text class="ts" x="132" y="563" text-anchor="middle">inline(구현) · orca(대응표)</text>
   <rect class="adapter" x="265" y="520" width="225" height="56" rx="6"/>
   <text class="t" x="377" y="543" text-anchor="middle">런타임 · runtime</text>
-  <text class="ts" x="377" y="563" text-anchor="middle">claude-code(구현) · codex(대응표)</text>
+  <text class="ts" x="377" y="563" text-anchor="middle">claude-code(구현) · codex(구현)</text>
   <rect class="adapter" x="510" y="520" width="225" height="56" rx="6"/>
   <text class="t" x="622" y="543" text-anchor="middle">트래커 · tracker</text>
   <text class="ts" x="622" y="563" text-anchor="middle">local(구현) · github(대응표)</text>

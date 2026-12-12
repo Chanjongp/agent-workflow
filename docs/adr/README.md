@@ -2,7 +2,7 @@
 
 | 번호 | 제목 | 상태 |
 | --- | --- | --- |
-| [0001](0001-scope-one-executable-path.md) | 실행 경로 하나만 구현한다 | 일부 대체됨(→ 0013, 0019) |
+| [0001](0001-scope-one-executable-path.md) | 실행 경로 하나만 구현한다 | 일부 대체됨(→ 0013, 0019, 0024) |
 | [0002](0002-korean-docs-ascii-markers.md) | 문서는 한국어, 계약 표지는 ASCII | 승인 |
 | [0003](0003-single-knowledge-dir.md) | 지식 저장소는 `knowledge_dir` 하나 | 승인 |
 | [0004](0004-toml-profile.md) | 프로젝트 설정은 TOML | 승인 |
@@ -24,6 +24,7 @@
 | [0021](0021-plugin-manifests-and-aw-location.md) | 플러그인 매니페스트를 두고, 스킬이 aw 를 찾는 법과 설치 겹침 감지를 정한다 | 승인 |
 | [0022](0022-layer-model-settings.md) | 설치에서 계층별 모델과 effort 를 고른다 | 적용 |
 | [0023](0023-linux-ci-runners.md) | CI 검사 행렬을 Linux 에서 돌린다 | 적용 |
+| [0024](0024-codex-runtime.md) | Codex 단계 역할을 독립 세션으로 실행한다 | 적용 |
 
 0012 는 비어 있는 번호다.
 

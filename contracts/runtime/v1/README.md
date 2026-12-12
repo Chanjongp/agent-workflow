@@ -1,6 +1,6 @@
 # runtime/v1 — 러너 · 감독과 런타임 어댑터 사이의 연산
 
-- 상태: v1 · 생산자: 런타임 어댑터(`claude-code` 구현, `codex` 문서만), 세션 연산(`launch_session` · `session_state` · `close_session`)은 세션을 여는 오케스트레이터 어댑터(`orca` 구현)도 낸다 · 소비자: L3 러너, L4 감독, 오케스트레이터 어댑터(`worker.start`)
+- 상태: v1 · 생산자: 런타임 어댑터(`claude-code` · `codex` 구현), 세션 연산(`launch_session` · `session_state` · `close_session`)은 세션을 여는 오케스트레이터 어댑터(`orca` 구현)도 낸다 · 소비자: L3 러너, L4 감독, 오케스트레이터 어댑터(`worker.start`)
 - 검증기: 문서만. 연산 목록 계약이라 예시 파일과 검증기를 두지 않는다
 - 근거: 0단계 런타임 기능표(조사 기록 원본은 저장소에 담지 않는다)
 
@@ -28,7 +28,7 @@
 
 | 꼴 | 부르는 방법 |
 | --- | --- |
-| `cli` | `python3 scripts/aw.py runtime <연산> [--<입력> <값>]…`. 지금 구현된 연산은 `launch_session` · `session_state` · `close_session` 과 넘겨받음 확인 `takeover` 다([docs/cli.md](../../../docs/cli.md#런타임-세션-runtimev1)). `context_usage` 는 `aw context-usage` 다. 세션 연산은 profile `orchestrator.kind` 의 어댑터가 세션 연산을 내면 그것으로, 아니면 `runtime.targets` 의 첫 런타임 어댑터로 고른다 |
+| `cli` | `python3 scripts/aw.py runtime <연산> [--<입력> <값>]…`. `context_usage` 는 `aw context-usage`, `install_guard` 는 `aw agents gen` 으로 부른다. 세션 연산은 profile `orchestrator.kind` 의 어댑터가 세션 연산을 내면 그것으로, 아니면 런타임 어댑터로 고른다. 기본 런타임은 `runtime.targets` 의 첫 값이다. [CLI 연산](../../../docs/cli.md#런타임-세션-runtimev1) |
 | `tool` | 세션이 런타임의 도구를 직접 부른다. 어댑터 문서가 도구 이름 · 인자 · 결과를 읽는 방법을 정한다. 결과 키는 이 계약의 출력 키와 같은 뜻으로 읽는다 |
 
 - 입력 이름의 `_` 는 CLI 에서 `-` 로 쓴다. 여러 줄 입력(`prompt` · `input` · `message`)은 값 대신 `@<파일 경로>` 를 받는다.
@@ -38,7 +38,7 @@
 ### 예
 
 ```text
-$ python3 scripts/aw.py runtime context_usage --target self --threshold-pct 40
+$ python3 scripts/aw.py context-usage --target self --threshold-pct 40
 CONTEXT_TOKENS=312000
 CONTEXT_WINDOW=1000000
 WINDOW_SOURCE=known
@@ -151,21 +151,21 @@ HANDOFF=no
 
 ## 어댑터 대응
 
-`claude-code` 는 구현할 어댑터, `codex` 는 문서만이다. 오케스트레이터가 `orca` 면 `launch_session` · `session_state` · `close_session` 은 orca 어댑터가 낸다(orca 탭으로 띄우고 닫는다, [orca](../../../adapters/orchestrator/orca/README.md#orca-가-대신-내는-runtimev1-연산)). 근거 칸은 runtime-matrix 의 근거 표기(문서 · 색인 · 소스 · 실측 · 미확인)다. 세부: [claude-code](../../../adapters/runtime/claude-code/README.md) · [codex](../../../adapters/runtime/codex/README.md).
+오케스트레이터가 `orca` 면 `launch_session` · `session_state` · `close_session` 은 orca 어댑터가 낸다. 역할 실행과 모델 선택은 런타임 어댑터가 맡는다. [Orca 세션 연산](../../../adapters/orchestrator/orca/README.md#orca-가-대신-내는-runtimev1-연산) · [Claude Code](../../../adapters/runtime/claude-code/README.md) · [Codex](../../../adapters/runtime/codex/README.md).
 
-| 연산 | claude-code | 근거 | codex | 근거 |
-| --- | --- | --- | --- | --- |
-| `headless_run` | `cli` · 대응 | 문서 · 실측 | `cli` · 대응 | 실측(도움말) · 색인. 모델 요청 실행은 미확인 |
-| `spawn_role` | `tool` · 같은 세션의 서브에이전트 | 문서 · 실측 | `cli` · headless 실행에 역할 지시를 붙인다 | 소스(역할 파일 꼴). 세션 안 서브에이전트 호출은 미확인 |
-| `resume_role` | `tool`(같은 세션) · `cli`(따로 세션) | 문서 | `cli` · 세션 ID 로 재개 | 실측(도움말). 시작 이벤트의 ID 와 재개 ID 가 같은지는 미확인 |
-| `launch_session` | `cli` · `background` 또는 `manual` | 문서 · 실측(도움말) | `cli` · `manual` | 실측(도움말) |
-| `model_for` | `cli` · 별칭 또는 전체 모델 ID | 문서 | `cli` | 실측(도움말) · 색인 |
-| `context_usage` | `cli` · 대화 기록의 사용량 | 문서 | `cli` · headless 이벤트의 사용량, 비율 계산식은 미확인 | 색인 · 실측 |
-| `session_state` | `cli` · `background` 세션만, 그 밖은 `unknown` | 실측(도움말) | 없음 | 미확인 |
-| `close_session` | `cli` · `background` 세션만, 그 밖은 `manual` | 실측(도움말) | 없음(`manual`) | 미확인 |
-| `tool_available` | `tool` | 문서 | 미확인 | 미확인 |
-| `install_guard` | `cli` · 역할 정의 파일 + 도구 호출 전 훅 | 문서 | `cli` · 역할 파일 + 훅. 역할별 도구 제한은 미확인 | 색인 · 소스 |
-| `usage_limits` | `cli` · 상태 줄 입력을 캐시해 읽는다 | 문서 | 없음 | 미확인 |
+| 연산 | Claude Code | Codex |
+| --- | --- | --- |
+| `headless_run` | `cli` | `cli` |
+| `spawn_role` | `tool` · 같은 세션의 서브에이전트 | `cli` · 설치한 역할 지시로 별도 세션 실행 |
+| `resume_role` | `tool` · 같은 세션의 서브에이전트 | `cli` · 인스턴스에 기록한 세션 ID로 재개 |
+| `launch_session` | `cli` · `background` 또는 `manual` | `cli` · `manual` |
+| `model_for` | `cli` · 별칭 또는 전체 모델 ID | `cli` · 모델 ID |
+| `context_usage` | `cli` · 대화 기록과 상태 줄 캐시 | `cli` · 저장된 대화 기록의 마지막 입력 토큰과 창 크기 |
+| `session_state` | `cli` · 현재 세션 확인 | `cli` · 현재 세션 확인 |
+| `close_session` | `manual` | `manual` |
+| `tool_available` | `tool` | `cli` · `AVAILABLE=unknown` |
+| `install_guard` | `cli` · 역할 정의와 도구 호출 전 훅 | `cli` · 역할 정의와 도구 호출 전 훅 등록. Codex에서 훅을 신뢰한 뒤 적용 |
+| `usage_limits` | `cli` · 상태 줄 입력을 캐시해 읽는다 | 미지원 |
 
 ## 규칙
 
