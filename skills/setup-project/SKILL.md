@@ -45,9 +45,9 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
    - 역할 정의: 런타임별 역할 파일이 있는가([Claude Code](../../adapters/runtime/claude-code/README.md) · [Codex](../../adapters/runtime/codex/README.md)).
 3. profile 이 없으면 초안을 만든다([references/profile-draft.md](references/profile-draft.md)).
    1. 프로젝트 파일에서 값을 읽어 초안을 채운다. 읽지 못한 값은 기본값을 쓰고 초안에 쓰지 않는다.
-   2. 사람이 정해야 하는 값만 묻는다. 한 번에 하나씩, 권장안을 첫째로 둔다.
+   2. [사람에게 묻는 값](references/profile-draft.md#사람에게-묻는-값) 순서로 묻는다. 기록 경로를 지정받지 않았으면 명세 · ADR · CIR 의 저장 위치를 묻는다. 한 번에 하나씩, 권장안을 첫째로 둔다.
    3. 런타임과 오케스트레이터를 정한 뒤 [계층별 모델 선택](references/profile-draft.md#계층별-모델과-effort-선택)을 진행한다.
-   4. 팀 profile 초안과 개인 파일에 쓸 값이 있으면 그 변경도 함께 보이고 확인받는다.
+   4. 팀 profile 초안, 개인 파일에 쓸 변경, 적용될 명세 · ADR · CIR 경로를 함께 보이고 확인받는다.
    5. 확인받은 초안을 `<대상>/.agent-workflow/profile.toml` 에 쓰고, 개인 값은 `profile.local.toml` 에 합친다.
    6. profile 이 이미 있으면 4단계로 간다. 모델을 바꾸려면 `models` 모드를 쓴다.
 4. `aw profile check` 를 돌린다. `PROFILE=ok` 가 아니면 위반을 보이고 멈춘다. 초안을 이 스킬이 만들었으면 고친 초안을 다시 확인받는다.
@@ -75,6 +75,7 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
    1. `aw profile check` 를 다시 돌린다. `WARN=dual-install` 줄이 있으면 확인 필요로 남긴다.
    2. 링크 설치면 링크 dry-run 을 다시 돌려 모든 줄이 `skip` 인지 본다.
    3. `aw agents gen` 출력의 `RESTART=yes` 면 대상 프로젝트에서 런타임 세션을 다시 열라고 알린다. 역할 정의와 훅은 새 세션부터 읽힌다.
+   4. `aw profile show --json` 에서 개인 설정을 합친 명세 · ADR · CIR 경로를 확인하고 결과에 쓴다.
 8. Orca 보드를 쓰려는 경우 아래 보드 절차를 진행한다. 보드를 요청하지 않았으면 설치하지 않고 호출 방법을 결과에 알린다.
 9. 결과를 보고한다(아래 출력).
 

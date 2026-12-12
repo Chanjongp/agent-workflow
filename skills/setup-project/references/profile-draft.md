@@ -45,11 +45,14 @@
 | 3 | `tracker.repo` | `git remote get-url` 에서 읽은 `<owner>/<repo>` | `tracker.kind = "local"` |
 | 4 | `orchestrator.kind` | `inline` · `orca` | Orca 를 쓰지 않을 때. `orca` 는 Orca 데스크톱 · CLI 가 있어야 한다 |
 | 5 | `delivery.kind` | `pr` · `patch` · `push` | 원격이 없으면 `patch` 를 권한다 |
-| 6 | `paths.*` | 기본값(저장소 밖 사용자 폴더) · 다른 폴더 | 사람이 위치를 따로 말하지 않았을 때. 기본값을 쓰고 펼친 경로를 결과에 보인다 |
-| 7 | `routes.risk_areas` · `routes.risk_paths` | 기본 영역 · 프로젝트에서 찾은 경로를 더한 안 | 저장 구조 · 인증 · 개인정보 코드를 찾지 못했을 때 |
-| 8 | `style.pack` | `ko-ste-lite` · `plain-en` | 프로젝트 문서의 언어가 한국어일 때(기본값) |
+| 6 | `paths.knowledge_dir` | 기본 경로 사용 · 다른 경로 지정. 기존 기록 폴더가 확인되면 그 폴더 사용을 첫째로 제안한다 | 사람이 기록 경로를 이미 지정했거나 기본 경로를 쓰기로 했을 때 |
+| 7 | 그 밖의 `paths.*` | 기본값 · 다른 폴더 | 사람이 위치를 따로 말하지 않았을 때. 기본값을 쓴다 |
+| 8 | `routes.risk_areas` · `routes.risk_paths` | 기본 영역 · 프로젝트에서 찾은 경로를 더한 안 | 저장 구조 · 인증 · 개인정보 코드를 찾지 못했을 때 |
+| 9 | `style.pack` | `ko-ste-lite` · `plain-en` | 프로젝트 문서의 언어가 한국어일 때(기본값) |
 
-- `paths.*` 는 저장소 안을 가리키지 않게 한다. 상태 · 기록이 작업 공간과 섞이고 커밋에 들어간다.
+- 기록 경로를 물을 때 기본 경로 `~/notes/{project}` 에 프로젝트 이름을 넣고, 그 아래 `specs` · `adr` · `cir` 경로를 보여 준다.
+- 다른 폴더를 고르면 확인받은 경로를 `paths.knowledge_dir` 에 쓴다. 같은 폴더 아래의 기본 하위 경로를 쓰면 상위 경로만 설정한다. 기존 기록의 하위 경로가 다르면 필요한 `paths.specs_dir` · `paths.adr_dir` · `paths.cir_dir` 값도 함께 확인받는다.
+- `paths.*` 는 대상 저장소 밖에 둔다. 기록 경로를 설정할 때 기존 파일은 옮기지 않는다.
 - `auto_merge` · `guard` · `security` · `limits` 는 기본값으로 시작하고, 사람이 바꾸자고 할 때 고친다.
 
 ## 계층별 모델과 effort 선택
