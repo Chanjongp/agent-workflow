@@ -66,12 +66,33 @@ class ProfileCliTest(AwCase):
                                   '\n[limits]\nhandoff_context_pct = 60\n')
         data = json.loads(self.ok("profile", "show", "--json"))
         self.assertEqual(data["models"]["deep"], {"claude-code": "opus"})
-        self.assertEqual(data["efforts"], {"ship": {"claude-code": "medium"}})
+        self.assertEqual(data["efforts"], {"ship": {"claude-code": "medium"}, "change-review": {"claude-code": "medium"}})
         self.assertEqual(data["limits"]["handoff_context_pct"], 60)
         self.assertEqual(data["limits"]["rollback_max"], 2)
         self.assertEqual(data["checks"][0]["name"], "unit")
         self.assertEqual(self.kv(self.ok("profile", "show"))["PROFILE_LOCAL"], str(local))
         self.assertEqual(self.kv(self.ok("profile", "check"))["LOCAL"], str(local))
+
+    def test_change_review_defaults_and_personal_override(self):
+        data = json.loads(self.ok("profile", "show", "--json"))
+        self.assertEqual(data["change_review"], {"enabled": True, "runtime": "claude-code"})
+        self.assertEqual(data["models"]["change-review"], {"claude-code": "claude-opus-5-5"})
+        self.assertEqual(data["efforts"]["change-review"], {"claude-code": "medium"})
+        self._write_local(self.profile_path.parent,
+                          '[models]\nchange-review = { claude-code = "sonnet" }\n\n'
+                          '[efforts]\nchange-review = { claude-code = "high" }\n')
+        self.assertEqual(self.kv(self.ok("profile", "check"))["PROFILE"], "ok")
+        data = json.loads(self.ok("profile", "show", "--json"))
+        self.assertEqual(data["models"]["change-review"], {"claude-code": "sonnet"})
+        self.assertEqual(data["efforts"]["change-review"], {"claude-code": "high"})
+
+    def test_change_review_switch_is_team_policy(self):
+        self.profile_path.write_text(self.profile_path.read_text(encoding="utf-8")
+                                     + "\n[change_review]\nenabled = false\n", encoding="utf-8")
+        self.assertEqual(self.kv(self.ok("profile", "check"))["PROFILE"], "ok")
+        self.assertFalse(json.loads(self.ok("profile", "show", "--json"))["change_review"]["enabled"])
+        self._write_local(self.profile_path.parent, "[change_review]\nenabled = true\n")
+        self.assertEqual(self.aw("profile", "check")[0], 1)
 
     def test_local_rejects_team_policy_keys(self):
         self._write_local(self.profile_path.parent, "[auto_merge]\nenabled = true\n")

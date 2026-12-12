@@ -45,6 +45,8 @@ DEFAULTS: dict = {
     "runtime": {"targets": ["claude-code"]},
     "stages": {"list": ["analyze", "implement", "ship", "verify"]},
     "delivery": {"kind": "pr", "ci_wait": "snapshot"},
+    # 전달물을 만든 뒤 Claude 가 전달물을 리뷰하고 코멘트를 단다. 모델 · effort 는 models · efforts 의 change-review.
+    "change_review": {"enabled": True, "runtime": "claude-code"},
     "verify": {"kind": "cli", "mask_before_capture": True},
     "checks": [],
     "commands": {},
@@ -54,8 +56,8 @@ DEFAULTS: dict = {
     "merge": {"method": "rebase", "derived_paths": [], "regenerate": ""},
     "auto_merge": {"enabled": False, "safe_paths": []},
     "security": {"checklist": "", "escalation": ""},
-    "models": {"deep": {}, "standard": {}},
-    "efforts": {},
+    "models": {"deep": {}, "standard": {}, "change-review": {"claude-code": "claude-opus-5-5"}},
+    "efforts": {"change-review": {"claude-code": "medium"}},
     "limits": {
         "judgment_slots": 5,
         "handoff_context_pct": 40,

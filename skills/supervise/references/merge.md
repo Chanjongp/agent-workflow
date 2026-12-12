@@ -16,7 +16,8 @@
 
 ## merge 게이트
 
-- 카드 `done` = security 통과 + CI 상태(`aw tracker change-status` 의 `CHECKS`), `evidence` = 전달물 위치.
+- 카드 `done` = security 통과 + CI 상태(`aw tracker change-status` 의 `CHECKS`) + 전달물 리뷰 결과(러너 `DONE` 의 `CHANGE_REVIEW`), `evidence` = 전달물 위치 · 전달물 리뷰 기록 위치.
+- 전달물 리뷰는 ship 이 전달물을 만든 뒤 Claude 가 남긴 코멘트다(stage-ship references/change-review.md). 사람은 코멘트를 보고 머지하거나, 반영하려면 `apply-review` 를 고른다.
 - 사람은 `merge.method` 로 머지한 뒤 판정한다.
 
 | 판정 | 감독 행동 |
@@ -78,7 +79,7 @@
 
 | 순서 | 조건 | 어긋날 때 |
 | --- | --- | --- |
-| 1 | 리뷰: 그 항목의 pending review 게이트가 없다. 전달물에 사람이 단 미해결 코멘트나 변경 요청 리뷰가 없다 | 평소 게이트 |
+| 1 | 리뷰: 그 항목의 pending review 게이트가 없다. 전달물에 사람이 단 미해결 코멘트나 변경 요청 리뷰가 없다. 러너 `DONE` 의 `CHANGE_REVIEW` 가 `major=0` 이다(`n/a` 면 어긋난 것으로 본다) | 평소 게이트 |
 | 2 | 검증: 완료 보고 `VERIFIED` 가 HEAD 이고(`skipped` 가 아님) 검증 기록 위치가 있고 통과했다 | `skipped` 면 자동 머지하지 않는다 |
 | 3 | CI: `aw tracker change-status` 의 `CHECKS` 가 모두 통과 또는 건너뜀이다. 진행 중이면 한 번만 끝날 때까지 기다린다 | 실패면 평소 게이트. dispatch/v1 에 CI 실패 후속 종류가 없으므로 러너에 따로 보내지 않는다 |
 | 4 | 보안 자동 통과: 전달물 본문의 보안 분류가 해당 없음이고, `aw tracker changed-files` 의 파일이 모두 `auto_merge.safe_paths` 안이다 | security 게이트를 사람에게 올린다. 사람이 `ok` 로 판정하면 merge 게이트 대신 5 로 간다 |

@@ -55,6 +55,13 @@
         "ci_wait": {"enum": ["snapshot", "watch"]}
       }
     },
+    "change_review": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "runtime": {"type": "string", "minLength": 1}
+      }
+    },
     "verify": {
       "type": "object", "additionalProperties": false,
       "properties": {
@@ -110,7 +117,8 @@
         "deep": {"$ref": "#/$defs/models"}, "standard": {"$ref": "#/$defs/models"},
         "design": {"$ref": "#/$defs/models"}, "plan": {"$ref": "#/$defs/models"},
         "runner": {"$ref": "#/$defs/models"}, "supervisor": {"$ref": "#/$defs/models"},
-        "record": {"$ref": "#/$defs/models"}
+        "record": {"$ref": "#/$defs/models"},
+        "change-review": {"$ref": "#/$defs/models"}
       }
     },
     "efforts": {
@@ -121,7 +129,8 @@
         "verify": {"$ref": "#/$defs/models"},
         "design": {"$ref": "#/$defs/models"}, "plan": {"$ref": "#/$defs/models"},
         "runner": {"$ref": "#/$defs/models"}, "supervisor": {"$ref": "#/$defs/models"},
-        "record": {"$ref": "#/$defs/models"}
+        "record": {"$ref": "#/$defs/models"},
+        "change-review": {"$ref": "#/$defs/models"}
       }
     },
     "limits": {

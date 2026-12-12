@@ -31,6 +31,10 @@ list = ["analyze", "implement", "ship", "verify"]
 kind = "pr"
 ci_wait = "snapshot"
 
+[change_review]
+enabled = true
+runtime = "claude-code"
+
 [verify]
 kind = "browser"
 mask_before_capture = true
@@ -87,6 +91,7 @@ plan = { claude-code = "sonnet" }
 runner = { claude-code = "sonnet" }
 supervisor = { claude-code = "opus" }
 record = { claude-code = "sonnet" }
+change-review = { claude-code = "claude-opus-5-5" }
 
 [efforts]
 design = { claude-code = "high" }
@@ -95,6 +100,7 @@ runner = { claude-code = "medium" }
 implement = { claude-code = "high" }
 supervisor = { claude-code = "high" }
 record = { claude-code = "low" }
+change-review = { claude-code = "medium" }
 
 [limits]
 judgment_slots = 4

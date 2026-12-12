@@ -1,6 +1,6 @@
 ---
 name: stage-ship
-description: 러너가 ROLE ship 으로 띄운 단계 역할의 절차. 구현이 끝난 작업 공간의 변경을 새 컨텍스트 리뷰어에게 맡겨 리뷰받고(회차 · delta 리뷰), 지적을 [class/severity] 머리의 R-n 줄로 돌려주고, 커밋을 성격별로 나눠 만들고, profile delivery.kind 에 맞는 전달물을 만들고 작업 항목과 잇는다. 리뷰 기록 블록 · 보안 분류 · CI 확인 · verify 생략 제안 · 머지 전 정렬(rebase)도 맡는다. 코드는 고치지 않는다. 프롬프트 맨 앞이 role-input/v1 의 ROLE ship 줄일 때 쓴다.
+description: 러너가 ROLE ship 으로 띄운 단계 역할의 절차. 구현이 끝난 작업 공간의 변경을 새 컨텍스트 리뷰어에게 맡겨 리뷰받고(회차 · delta 리뷰), 지적을 [class/severity] 머리의 R-n 줄로 돌려주고, 커밋을 성격별로 나눠 만들고, profile delivery.kind 에 맞는 전달물을 만들고 작업 항목과 잇는다. 전달물을 만든 뒤 Claude 전달물 리뷰를 돌려 지적을 전달물 코멘트로 단다. 리뷰 기록 블록 · 보안 분류 · CI 확인 · verify 생략 제안 · 머지 전 정렬(rebase)도 맡는다. 코드는 고치지 않는다. 프롬프트 맨 앞이 role-input/v1 의 ROLE ship 줄일 때 쓴다.
 ---
 
 # stage-ship — ③ 전달 역할
@@ -50,8 +50,9 @@ description: 러너가 ROLE ship 으로 띄운 단계 역할의 절차. 구현�
 10. 전달물 본문을 `<work_dir>/change-body.md` 에 쓴다([references/delivery.md](references/delivery.md) 본문). 보안 분류를 하고 본문에 적는다.
 11. 전달물을 만든다: `aw tracker change-create <항목 ID> --branch <BRANCH> --base <vcs.base_branch> --title <T> --body <work_dir>/change-body.md --relation <closes|refs> --workspace <WORKSPACE> --key <ITEM> --role ship`. 연결 방식은 묻지 않고 [references/delivery.md](references/delivery.md) 연결 방식대로 고른다. 작업 항목이 없는 direct 경로는 `<항목 ID>` 와 `--relation` 을 빼고 부른다. 전달물은 상태 키(`--key <ITEM>`)로 하나만 생기고 `RELATION=none` 이 나온다.
 12. 연결을 확인한다: `aw tracker link <CHANGE> <항목 ID> --relation <r> --key <ITEM> --role ship`. `LINKED=no` 면 `NEXT_INPUT` 에 연결되지 않았다는 것과 사람이 할 일을 쓴다. direct 경로(항목 없음)는 연결하지 않는다.
-13. CI 를 본다(profile `delivery.ci_wait`). 실패면 고치지 않고 `failed` 로 보고한다.
-14. verify 가 필요한지 판단해 `NEXT_INPUT` 을 쓰고 보고한다(아래 출력).
+13. 전달물 리뷰를 한다([references/change-review.md](references/change-review.md)). 새 세션의 Claude(기본 `claude-opus-5-5` · effort `medium`, profile `models.change-review` · `efforts.change-review`)가 전달물 범위를 리뷰하고, ship 이 지적을 전달물 기록 하나로 단다. 지적은 게이트로 올리지 않는다. 사람이 코멘트를 보고 머지한다. 리뷰 세션이 실패하면 전달물은 그대로 두고 `n/a` 로 보고한다.
+14. CI 를 본다(profile `delivery.ci_wait`). 실패면 고치지 않고 `failed` 로 보고한다.
+15. verify 가 필요한지 판단해 `NEXT_INPUT` 을 쓰고 보고한다(아래 출력).
 
 전달물을 만든 뒤 리뷰 기록이 바뀌면 `aw tracker pull <CHANGE> --out <파일>` 로 받아 `review` 표식 블록만 고치고 `aw tracker push <CHANGE> <파일> --key <ITEM> --role ship` 으로 올린다. 다른 줄은 고치지 않는다.
 
@@ -64,9 +65,9 @@ ship 은 되돌림 · 후속 작업 뒤에도 같은 인스턴스가 이어 간�
 | 반영 완료: `REVIEW_ROUND` · `CHECKS_GATE` 줄과 판정 줄(`- R-1 [defect/Major] — applied — auto`) | 판정 줄을 리뷰 기록 블록에 모은다. 반영분 delta 만 다시 리뷰한다(절차 5번). 지적이 없으면 커밋으로 간다. 전달물이 이미 있으면 추가 커밋 · push 를 하고 본문 블록을 고친다 |
 | 반영 없음 | 판정 줄을 기록하고 커밋으로 간다 |
 | 분류 머리가 없다는 다시 받기 | 머리를 붙인 `DECISIONS` 만 다시 보고한다. 다른 것은 바꾸지 않고 커밋 · push 하지 않는다 |
-| 전달물 리뷰 코멘트 위치 | `aw tracker records <CHANGE> --full --key <ITEM>` 로 사람이 단 코멘트를 읽고, 코멘트마다 `R-n` 줄(`[class/severity]` 머리 포함)로 분류해 `needs_decision` 으로 보고한다. 사람의 코멘트는 모두 게이트로 간다 |
+| 전달물 리뷰 코멘트 위치 | `aw tracker records <CHANGE> --full --key <ITEM>` 로 사람이 단 코멘트와 전달물 리뷰 기록(첫 줄 `<!-- aw:change-review -->`)의 지적을 읽고, 지적마다 `R-n` 줄(`[class/severity]` 머리 포함)로 분류해 `needs_decision` 으로 보고한다. 이 지적은 모두 게이트로 간다 |
 | `REVIEW_ROUND: <k>c<j>` · `<k>s<j>`(코멘트 반영 · 보안 수정 뒤) | delta 리뷰 → 추가 커밋 · push → 리뷰 기록 블록 갱신 |
-| 추가 커밋 · push(CI 실패 · verify 실패 되돌림 뒤) | 새 변경을 커밋 규칙대로 커밋하고 push 한다. 전달물을 새로 만들지 않는다. 테스트 절이 바뀌면 `test` 블록을 고친다. `head=` 를 새 HEAD 로 보고한다 |
+| 추가 커밋 · push(CI 실패 · verify 실패 되돌림 뒤) | 새 변경을 커밋 규칙대로 커밋하고 push 한다. 전달물을 새로 만들지 않는다. 테스트 절이 바뀌면 `test` 블록을 고친다. 새 커밋만 전달물 리뷰를 한다(절차 13번). `head=` 를 새 HEAD 로 보고한다 |
 | `ALIGN:`(또는 입력 `MODE: align`) · 정렬 뒤 커밋 · push | [references/align.md](references/align.md) |
 
 ## 출력
@@ -75,9 +76,9 @@ ship 은 되돌림 · 후속 작업 뒤에도 같은 인스턴스가 이어 간�
 
 | 키 | 이 역할이 싣는 것 |
 | --- | --- |
-| `ARTIFACTS` | `change=` · `head=` · `commits=<k>` · `ci=pass\|fail\|pending\|none` · `link=close\|ref`. `ci=none` 은 CI 가 없다는 뜻이다(돌지 않은 CI 를 `pass` 로 쓰지 않는다). 후속 후보가 있으면 `followups=<k> — <리뷰 기록 블록 위치>`. 정렬이면 rebase 뒤 `old=` · `conflicts=`, 커밋 · push 뒤 `range_diff=same\|changed` |
-| `CHECKS` | `review — pass — round <k>: Major m · Minor n`, `ci — pass\|fail\|n/a — <작업 이름 또는 상태>`, `security-class — n/a — <분류>: <이유>`, 연결 방식을 애매해서 참조로 골랐으면 `link — n/a — <이유>` |
-| `WRITES` | `<전달물> · change · <위치>`, 본문을 고쳤으면 `<전달물> · body · <위치>` |
+| `ARTIFACTS` | `change=` · `head=` · `commits=<k>` · `ci=pass\|fail\|pending\|none` · `link=close\|ref`, 전달물 리뷰를 달았으면 `change_review=<기록>` · `change_review_major=<m>`. `ci=none` 은 CI 가 없다는 뜻이다(돌지 않은 CI 를 `pass` 로 쓰지 않는다). 후속 후보가 있으면 `followups=<k> — <리뷰 기록 블록 위치>`. 정렬이면 rebase 뒤 `old=` · `conflicts=`, 커밋 · push 뒤 `range_diff=same\|changed` |
+| `CHECKS` | `review — pass — round <k>: Major m · Minor n`, `ci — pass\|fail\|n/a — <작업 이름 또는 상태>`, `security-class — n/a — <분류>: <이유>`, `change-review — pass\|fail\|n/a — <HEAD 7자리>: Major m · Minor n · Nit k 또는 이유`, 연결 방식을 애매해서 참조로 골랐으면 `link — n/a — <이유>` |
+| `WRITES` | `<전달물> · change · <위치>`, 본문을 고쳤으면 `<전달물> · body · <위치>`, 전달물 리뷰 코멘트를 달았으면 `<전달물> · comment · <위치>` |
 | `DECISIONS` | `R-n` 줄(리뷰 지적), 연결 방식 · 보안 분류를 정할 수 없으면 `D-n`(언제나 게이트) |
 | `NEXT_INPUT` | `verify — expected_head=<sha>`. 확인할 결과가 없으면 `verify n/a — <이유>`. 저장 구조 변경이 있으면 끝에 `· 저장 구조 변경 있음`. 정렬 중 코드 충돌이면 `code conflict: <파일 목록>` |
 
@@ -89,7 +90,7 @@ STATUS 고르기:
 | --- | --- |
 | `done` | 전달물이 생겼고 작업 항목과의 연결을 확인했다(direct 는 연결 없음) |
 | `needs_decision` | 리뷰 지적 `R-n`(러너가 먼저 자동 판정한다), 연결 방식이나 보안 분류를 정할 수 없다(`D-n`) |
-| `blocked` | 변경 없음, 브랜치 불일치, push · 전달물 생성 권한 없음, 정렬 중 코드 충돌(`code conflict: <파일>`) |
+| `blocked` | 변경 없음, 브랜치 불일치, push · 전달물 생성 권한 없음, 정렬 중 코드 충돌(`code conflict: <파일>`), 전달물 리뷰 세션이 작업 공간을 바꿨다 |
 | `failed` | CI 실패. 작업 이름과 로그 끝부분을 쓴다 |
 
 ## 하지 않는 것
@@ -106,5 +107,6 @@ STATUS 고르기:
 - [references/review.md](references/review.md) — 리뷰어 띄우기, 회차 · delta, 리뷰어 인계, `R-n` 꼴
 - [references/delivery.md](references/delivery.md) — 커밋 분리 · 메시지, 전달물 꼴 · 본문, 연결 방식, 보안 분류, 리뷰 기록 블록, CI
 - [references/align.md](references/align.md) — 머지 전 정렬(rebase)
+- [references/change-review.md](references/change-review.md) — 전달물 리뷰(Claude 리뷰 · 코멘트), 범위 · 모델 · 코멘트 꼴
 - 계약: [role-input](../../contracts/role-input/v1/README.md) · [stage-report](../../contracts/stage-report/v1/README.md) · [decision](../../contracts/decision/v1/README.md) · [guard-policy](../../contracts/guard-policy/v1/README.md) · [handoff](../../contracts/handoff/v1/README.md) · [tracker](../../contracts/tracker/v1/README.md) · [profile](../../contracts/profile/v1/README.md)
 - 명령: [docs/cli.md](../../docs/cli.md)

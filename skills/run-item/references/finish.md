@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | analyze 러너(계획까지) | `DONE` | `LEDGER=` + analyze 보고 블록 |
 | 계획 수정 후속 | `DONE plan` | analyze 보고 블록 |
-| 실행 러너(verify 또는 생략 확정까지) | `DONE` | `HEAD=` · `CHANGE=` · `VERIFIED=` · 선택 `FOLLOWUPS=` · `LEDGER=` + 마지막 역할 보고 블록 |
+| 실행 러너(verify 또는 생략 확정까지) | `DONE` | `HEAD=` · `CHANGE=` · `VERIFIED=` · 선택 `FOLLOWUPS=` · `CHANGE_REVIEW=` · `LEDGER=` + 마지막 역할 보고 블록 |
 | 후속 comments · security-fix | `DONE comments` · `DONE fix` | `HEAD=` + 마지막 역할 보고 블록 |
 | 정렬 | `DONE rebase` | `HEAD=` · `RANGE_DIFF=` · `CONFLICTS=` |
 | 머지 · 닫힘 | `DONE merged` · `DONE closed` | `WORKTREE_CLEAN=` · 선택 `DETACHED=` |
@@ -26,6 +26,7 @@
 - direct 경로의 끝은 실행 러너와 같다. 분석 문서는 상태 `work_dir` 의 분석 문서이고, 감독은 상태로 그 위치를 안다.
 - `BLOCKED` 로 끝내기 전에 러너 인계 파일을 쓴다(아래 러너 인계 절, 측정과 관계없이). 감독이 사람 해결 뒤 `RESUME_FROM` 과 `FOLLOWUP` 으로 러너를 다시 띄우기 때문이다.
 - `BLOCKED` · `FAILED` 는 되돌리지 않는다. 먼저 ledger 를 쓰고 보낸다.
+- `CHANGE_REVIEW=<기록> major=<m>` 은 ship 의 마지막 보고 `ARTIFACTS` 의 `change_review` · `change_review_major` 를 옮긴 것이다(stage-ship references/change-review.md). 전달물 리뷰를 하지 않았으면 ship 의 `change-review` 검사 줄을 `CHANGE_REVIEW=n/a — <이유>` 로 옮긴다.
 
 ## 실행 러너의 끝
 

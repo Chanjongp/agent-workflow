@@ -26,6 +26,7 @@
 | [0023](0023-linux-ci-runners.md) | CI 검사 행렬을 Linux 에서 돌린다 | 적용 |
 | [0024](0024-codex-runtime.md) | Codex 단계 역할을 독립 세션으로 실행한다 | 적용 |
 | [0025](0025-followup-gates.md) | 후속 작업 누락을 찾고 인박스에서 재개한다 | 적용 |
+| [0028](0028-change-review.md) | 전달물을 만든 뒤 Claude 가 리뷰하고 코멘트를 단다 | 적용 |
 
 0012 는 비어 있는 번호다.
 

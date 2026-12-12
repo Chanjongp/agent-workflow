@@ -52,6 +52,7 @@ environment · stall · approval · security · merge 게이트는 러너가 아
    - 칸 값은 gate/v1 의 워커 없는 게이트 카드 값 출처 표를 따른다. 감독은 코드 · diff 를 읽지 않고, 이미 받은 보고와 전달물 정보만 쓴다. 모르는 칸은 `unverified` 다.
    - approval 카드의 `done` 에는 analyze 보고의 점검표 `CHECKS` 두 줄을 옮긴다.
    - security 카드의 `done` 끝에 후속 후보 수(`FOLLOWUPS`)를 붙인다.
+   - merge 카드의 `done` 끝에 전달물 리뷰 결과(`CHANGE_REVIEW` 의 Major 수 또는 `n/a`)를 붙이고, `evidence` 에 그 기록 위치를 더한다. 감독은 코멘트 본문을 읽지 않는다.
 2. 질문문은 gate/v1 질문문 꼴 표의 고정문이다. security 는 `security.checklist`, merge 는 `merge.method` 를 넣는다.
 3. 게이트를 담는 Task 를 만든다: `aw task create --item <key> --stage <kind> --title "<제목>" --spec <질문 + 카드 파일> [--plan-round <n>] [--change <C>]`. 이 Task 는 `blocked` 로 생긴다. `ready` 로 두면 재개한 감독이 러너를 띄울 수 있다.
 4. `aw gates create --item <key> --kind <kind> --question-file <질문 파일> --card-file <카드 파일> --task <task> [--round <n>] [--context <c>]` 로 게이트를 건다. 선택지는 고정 선택지다. environment 는 생긴 자리를 `--context` 로 준다: `intake`(접수) · `align-conflict`(머지 전 정렬 충돌)는 `skip` 이 빠지고, `stage`(검사 게이트 · verify, 기본)는 셋 다 나온다.

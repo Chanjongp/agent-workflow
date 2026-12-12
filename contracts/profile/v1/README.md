@@ -68,6 +68,8 @@ zone = "Asia/Seoul"
 | `stages.list` | `["analyze", "implement", "ship", "verify"]` | L3 | 러너가 띄울 역할과 순서 |
 | `delivery.kind` | `pr` | ship · L4 | `pr` · `patch` · `push` |
 | `delivery.ci_wait` | `snapshot` | ship | `snapshot`: 전달물을 만든 때의 CI 상태만 보고하고 끝낸다. `watch`: CI 가 끝날 때까지 기다린다. 기다리면 역할 세션이 오래 묶이고 컨텍스트를 쓰므로 기본은 `snapshot` 이다. 러너가 나중에 다시 본다 |
+| `change_review.enabled` | `true` | ship | 전달물을 만든 뒤(그 뒤 push 마다 새 커밋만) 새 세션의 Claude 가 전달물을 리뷰하고, ship 이 지적을 전달물 기록(코멘트) 하나로 단다. 지적을 게이트로 올리지 않는다. 머지는 사람이 코멘트를 보고 한다. `false` 면 하지 않는다 |
+| `change_review.runtime` | `claude-code` | ship | 전달물 리뷰를 돌릴 런타임. `runtime.targets` 에 없어도 된다(구현을 다른 런타임이 해도 Claude 가 리뷰한다). 그 런타임의 CLI 가 없거나 실패하면 전달물은 그대로 두고 보고에 `n/a` 로 남긴다 |
 | `verify.kind` | `cli` | verify | `browser` · `cli` · `api` · `none` |
 | `verify.mask_before_capture` | `true` | verify | 화면 캡처 전에 개인정보 칸을 가린다 |
 | `[[checks]].name` | 없음 | L3 검사 게이트 | 검사 줄 이름 |
@@ -89,6 +91,7 @@ zone = "Asia/Seoul"
 | `security.escalation` | `""` | L4 | `escalate` 판정 때 사람에게 보이는 안내. 개인정보를 쓰지 않는다 |
 | `models.deep` · `models.standard` | `{}` | 런타임 어댑터 | 역할 등급 → 런타임별 모델 이름. 비우면 런타임 기본값 |
 | `efforts.<역할>` | `{}` | 런타임 어댑터 | 역할 이름(`analyze` · `implement` · `review` · `ship` · `verify`) → 런타임별 노력 수준. 같은 등급 안에서도 역할마다 다르게 둘 수 있게 등급이 아니라 역할로 정한다. 비우면 역할을 띄운 세션의 노력 수준을 따른다 |
+| `models.change-review` · `efforts.change-review` | `{ claude-code = "claude-opus-5-5" }` · `{ claude-code = "medium" }` | ship(전달물 리뷰) | 전달물 리뷰 세션의 모델과 노력 수준. L3a 단계 역할과 같은 계층의 설정이다. 키는 `change_review.runtime` 의 런타임 이름이다 |
 | `models.<계층>` · `efforts.<계층>` | `{}` | 세션 · Orca 워커 | `design`(L1) · `plan`(L2) · `runner`(L3) · `supervisor`(L4) · `record`(L5) → 런타임별 모델 이름과 노력 수준. 비운 값은 런타임에 맡긴다 |
 | `limits.judgment_slots` | `5` | L4 | 사람이 한 번에 맥락을 유지할 수 있는 판단 수에 맞춘다 |
 | `limits.handoff_context_pct` | `40` | X(인계) | 컨텍스트가 길어지면 지시를 놓치는 일이 늘어난다. 5~95 |

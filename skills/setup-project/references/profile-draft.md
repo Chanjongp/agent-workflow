@@ -62,6 +62,7 @@
 | L2 계획 | `models.plan` | `efforts.plan` | 별도 계획 세션 |
 | L3 러너 | `models.runner` | `efforts.runner` | Orca 워커 또는 단독 러너 세션. `inline` 으로 감독에서 실행하면 감독 세션을 공유한다 |
 | L3a 단계 역할 | `models.deep` · `models.standard` | `efforts.analyze` · `efforts.implement` · `efforts.review` · `efforts.ship` · `efforts.verify` | 런타임별 역할 정의. `analyze` · `implement` · 첫 리뷰는 `deep`, `ship` · `verify` · 재리뷰는 `standard` |
+| L3a 전달물 리뷰 | `models.change-review` | `efforts.change-review` | ship 이 전달물을 만든 뒤 돌리는 Claude 리뷰. 기본 `claude-opus-5-5` · `medium`(키 `claude-code`). 역할 정의를 다시 만들지 않아도 다음 전달물부터 쓴다. 끄려면 팀 profile `change_review.enabled = false` |
 | L4 감독 | `models.supervisor` | `efforts.supervisor` | 새 감독 세션 또는 감독 인계 |
 | L5 기록 | `models.record` | `efforts.record` | 별도 기록 세션, drift 대조 |
 
