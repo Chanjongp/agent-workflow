@@ -6,8 +6,11 @@
 
 1. [설치와 샘플 열기](../../.orca-plugin/README.md#설치와-샘플-열기)에 따라 폴더에서 플러그인을 설치한다.
 2. 프로젝트 설정을 비운 상태에서 명령 팔레트의 보드 열기를 실행한다. 프로젝트를 지정하라는 안내가 표시되는지 확인한다.
-3. 샘플 보드를 열고 `W-0001 할 일 완료 버튼 문구 바꾸기` 행의 L3a 단계 역할 칸에 `implement 진행 중`이 표시되는지 확인한다.
-4. 샘플 탭을 닫고 설치했던 플러그인을 제거한다.
+3. 샘플 보드를 열고 여섯 계층에 진행 중인 요청이 한 건씩 표시되는지 확인한다. L1과 L2의 초안은 샘플 보드 파일의 `manual`에서 온다.
+4. L3 실행 러너에 `W-0002`의 `checks`가, L3a 단계 역할에 `W-0001`의 `implement`가 보이는지 확인한다. `W-0002`의 제목을 펼치고 새로고침해도 남은 단계가 보이는지 확인한다.
+5. 판정 대기 버튼을 눌러 L4 감독에서 `gate-0001`을 확인한다. L5 기록에서 `SPEC-0001`과 연결한 `ADR-0001` · `CIR-0001`을 확인한다.
+6. Orca Run을 누르면 inline 안내가 나온다. 계층별 현황으로 돌아오면 L5 기록이 선택되어 있다. 전체 계층을 눌러 처음 화면으로 돌아간다.
+7. 샘플 탭을 닫는다. 검사용으로만 설치한 플러그인은 제거한다.
 
 `orca plugin check`는 커스텀 에디터의 코드와 가져오기를 정적으로 검사한다. 실제 Orca 데스크톱에서의 설치 · 열기 · 제거 결과는 위 절차로 확인한다.
 
@@ -17,7 +20,9 @@
 
 ```sh
 python3.13 -m unittest discover -s tests
-python3.13 scripts/validate.py state examples/sample-board/state/items/W-0001.json
+python3.13 scripts/validate.py state examples/sample-board/state/items/*.json
+python3.13 scripts/validate.py spec examples/sample-board/specs/SPEC-*.md
+python3.13 scripts/validate.py gate examples/sample-board/state/runs/*/gates/*.json
 ```
 
 플러그인 검사 절차는 [보드 개발 문서](../../.orca-plugin/README.md#개발)를 따른다.

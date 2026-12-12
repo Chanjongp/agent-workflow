@@ -97,6 +97,7 @@ export interface BoardCounts {
 }
 
 export interface BoardSnapshot {
+  project: string
   generatedAt: number
   runId: string | null
   objective: string
@@ -122,6 +123,7 @@ export interface BoardSummary {
 }
 
 export interface SnapshotOptions {
+  inline?: boolean
   /** 'auto' 또는 Run id. */
   run?: string
   tailLines: number
@@ -605,20 +607,23 @@ export async function buildSnapshot(
     }
   }
 
-  const runs = await listRuns(exec, opts.project)
+  const runs = opts.inline ? [] : await listRuns(exec, opts.project)
   const runId = pickRun(runs, opts.run, opts.project)
-  if (opts.project && opts.run && opts.run !== 'auto' && !RUN_ID.test(opts.run)) {
+  if (!opts.inline && opts.project && opts.run && opts.run !== 'auto' && !RUN_ID.test(opts.run)) {
     errors.push('Run ID 형식을 확인하세요. 자동 선택을 적용했어요')
   }
   const objective = runs.find((r) => r.id === runId)?.objective ?? ''
   if (!runId) {
     let note = PROJECT_REQUIRED
-    if (opts.project) {
+    if (opts.project && opts.inline) {
+      note = '이 프로젝트는 inline을 사용해요. 계층별 현황에서 로컬 작업과 게이트를 확인하세요.'
+    } else if (opts.project) {
       note = runs.length > 0
         ? '이 프로젝트에서 지정한 Run 을 찾지 못했어요. 위 목록에서 Run 을 고르세요'
         : `${opts.project} 프로젝트에 표시할 Run 이 없어요`
     }
     return {
+      project: opts.project,
       generatedAt: opts.now,
       runId: null,
       objective,
@@ -748,6 +753,7 @@ export async function buildSnapshot(
     .slice(0, opts.maxRecent ?? 8)
 
   return {
+    project: opts.project,
     generatedAt: opts.now,
     runId,
     objective: str(run.objective) ?? objective,

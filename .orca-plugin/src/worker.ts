@@ -3,15 +3,18 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { boardPluginKey, makeExec, makeGhExec } from './cli'
+import { submitGateDecision } from './gate-decisions'
 import { assembleLayers, gatherLayers, parseManual, type LayersSnapshot, type PrState } from './layers'
 import { buildSnapshot, buildSummary, SAFE_ID, worktreeIdOf, type BoardSnapshot, type BoardSummary, type ReadText } from './model'
+import { loadModelSettings, saveModelChange } from './model-files'
+import { parseChange } from './model-settings'
 import { PROJECT_REQUIRED, expandHome as expandWith, parseTargetFields, parseToml, resolveTarget, type ProfileRead, type Target, type TargetFields } from './target'
 import './protocol'
 
 const STATUS_ITEM = 'run'
-const BOARD_TEMPLATE = `${JSON.stringify({ run: 'auto', refreshSeconds: 10 }, null, 2)}\n`
+const BOARD_TEMPLATE = `${JSON.stringify({ view: 'layers', run: 'auto' }, null, 2)}\n`
 /** 같은 Run 의 스냅샷 요청이 이 시간 안에 겹치면(탭 두 개, 이벤트 연타) 한 번만 만든다. */
 const SNAPSHOT_REUSE_MS = 3000
 /** 층 보기는 파일을 많이 읽고 gh 도 부른다. 이 시간 안의 같은 요청은 앞 결과를 돌려준다. */
@@ -109,6 +112,16 @@ async function readProfile(path: string | undefined): Promise<ProfileRead | null
   const team = await readText(full)
   const local = team === null ? null : await readText(`${dirname(full)}/profile.local.toml`)
   return { path: full, team: team === null ? null : parseToml(team), local: local === null ? null : parseToml(local) }
+}
+
+/** 모델 · effort 를 읽고 쓰는 profile. 보드 파일이 프로젝트를 정하면 보드 파일의 profile 만 쓴다(targetFor 와 같은 규칙). */
+function modelProfileFor(s: Settings, board: TargetFields): string {
+  const path = board.profile || board.project ? board.profile : s.profile
+  return path ? expandHome(path) : ''
+}
+
+function codexHome(): string {
+  return process.env.CODEX_HOME?.trim() || join(homedir(), '.codex')
 }
 
 export async function targetFor(s: Settings, board: TargetFields): Promise<Target> {
@@ -209,7 +222,7 @@ async function ensureBoardFile(path: string): Promise<void> {
 }
 
 function snapshotFor(s: Settings, target: Target, run: string): Promise<BoardSnapshot> {
-  const key = JSON.stringify([run, s.tailLines, target.project, target.stateDir])
+  const key = JSON.stringify([run, s.tailLines, s.orcaPath, target])
   // 끝난 지 오래된 항목은 지운다. Run · 대상을 바꿔 가며 보면 키가 계속 늘기 때문이다.
   for (const [k, v] of inflight) {
     if (v.settledAt !== null && Date.now() - v.settledAt >= SNAPSHOT_REUSE_MS) {
@@ -225,6 +238,7 @@ function snapshotFor(s: Settings, target: Target, run: string): Promise<BoardSna
     tailLines: s.tailLines,
     receiptsDir: `${target.stateDir}/runs`,
     project: target.project,
+    inline: target.orchestrator === 'inline',
     now: Date.now()
   }).then((snap) => ({ ...snap, errors: [...target.notes, ...snap.errors] }))
   const entry: { settledAt: number | null; promise: Promise<BoardSnapshot> } = { settledAt: null, promise }
@@ -260,6 +274,28 @@ export default function activate(orca: OrcaWorkerApi): void {
     const s = await readSettings(orca)
     const target = await targetFor(s, parseTargetFields(input?.target))
     return layersFor(s, target, input?.manual)
+  })
+
+  orca.panels.handle('board.gateDecision', async (input) => {
+    const s = await readSettings(orca)
+    const target = await targetFor(s, parseTargetFields(input?.target))
+    const result = await submitGateDecision(exec(s), target, input)
+    layersCache = null
+    return result
+  })
+
+  orca.panels.handle('board.models', async (input) => {
+    const s = await readSettings(orca)
+    return loadModelSettings(modelProfileFor(s, parseTargetFields(input?.target)), codexHome())
+  })
+
+  orca.panels.handle('board.setModel', async (input) => {
+    const change = parseChange(input)
+    if (!change) {
+      throw new Error('모델 변경 요청을 읽을 수 없어요.')
+    }
+    const s = await readSettings(orca)
+    return saveModelChange(modelProfileFor(s, parseTargetFields(input?.target)), codexHome(), change)
   })
 
   orca.panels.handle('board.focus', async ({ terminal }) => {
@@ -318,9 +354,11 @@ export default function activate(orca: OrcaWorkerApi): void {
         return
       }
       const target = await targetFor(s, {})
-      const status = target.project
-        ? statusOf(await buildSummary(exec(s), s.run, target.project))
-        : { text: '프로젝트 설정', tone: 'neutral' as const, tooltip: PROJECT_REQUIRED }
+      const status = !target.project
+        ? { text: '프로젝트 설정', tone: 'neutral' as const, tooltip: PROJECT_REQUIRED }
+        : target.orchestrator === 'inline'
+          ? { text: '계층별 현황', tone: 'neutral' as const, tooltip: `${target.project} · 로컬 보드를 열어요` }
+          : statusOf(await buildSummary(exec(s), s.run, target.project))
       await orca.host.call('statusBar.update', { id: STATUS_ITEM, ...status, visible: true })
     } catch (e) {
       if (lifetime.signal.aborted) {

@@ -1,6 +1,6 @@
 # Agent Workflow Board (orca 플러그인)
 
-agent-workflow의 Run과 작업 항목 진행을 Orca 에디터 탭에 보여 준다. Task와 게이트를 조회하고, 워커의 터미널이나 감독 워크스페이스로 이동할 수 있다. 판정은 감독 세션에서 한다. [보드 설계](../docs/adr/0014-orca-board-plugin.md)
+한 탭에서 프로젝트의 계층별 현황과 Orca Run을 전환한다. 계층 카드를 누르면 그 계층이 맡은 요청을 보고, 그 계층의 모델과 effort 를 고를 수 있다. Run에서는 워커의 터미널이나 감독 워크스페이스로 이동할 수 있다. 판정은 감독 세션에서 한다. [보드 설계](../docs/adr/0014-orca-board-plugin.md)
 
 ## 설치와 샘플 열기
 
@@ -12,7 +12,7 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
    orca plugin install "$PWD/.orca-plugin"
    ```
 
-2. 설치가 완료되면 합성 데이터 보드를 연다. `W-0001` 행의 L3a 단계 역할 칸에 `implement 진행 중`이 표시되는지 확인한다. 샘플은 로컬 상태를 읽으므로 모델 계정, `gh`, 실제 Run을 준비할 필요가 없다.
+2. 설치가 완료되면 합성 데이터 보드를 연다. 여섯 계층에 한 건씩 표시된다. L3a 단계 역할을 누르면 `W-0001`의 `implement 진행 중`이 보인다. 샘플은 로컬 상태를 읽으므로 모델 계정, `gh`, 실제 Run을 준비할 필요가 없다.
 
    ```sh
    board_path="$(python3.13 examples/sample-board/prepare.py)"
@@ -34,21 +34,22 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
 - 터미널 출력은 기본으로 읽지 않는다. `tailLines`를 1 이상으로 지정하면 출력 마지막 줄을 카드에서 볼 수 있다.
 - GitHub 조회는 대상 저장소와 PR 번호가 있을 때 `gh pr view`로 수행한다. 해당 호스트의 기존 `gh` 인증을 사용한다.
 - 보드 열기 명령은 설정된 경로에 파일이 없을 때 새 보드 파일을 만든다.
+- 계층 상세에서 모델이나 effort 를 고르면 대상 profile.toml 옆의 `profile.local.toml` 에서 그 한 칸만 고친다. 팀 `profile.toml` 은 고치지 않는다. Codex 모델 목록은 `$CODEX_HOME/models_cache.json`(기본 `~/.codex`)에서 읽는다.
 
 ## 보기 두 가지
 
-보드 파일(`.awboard`, JSON)의 `view` 로 고른다.
+상단에서 계층별 현황과 Orca Run을 고른다. 보드 파일(`.awboard`, JSON)의 `view`는 처음 열 화면을 정한다. 명령으로 만드는 새 파일에는 `"view": "layers"`가 들어간다. 기존 파일에 `view`와 `layer`가 없으면 이전처럼 Run으로 열린다. 화면에서 보기를 바꿔도 파일은 그대로다.
 
 | `view` | 보이는 것 | 읽는 곳 |
 | --- | --- | --- |
-| `run`(기본) | orca Run 하나의 감독 세션 · 워커 카드 · 판정 대기 게이트 · 대기 Task · 최근 끝난 Task | orca CLI |
-| `layers` | 작업 항목마다 지금 있는 층(L1 설계 ~ L5 기록), 대기열, 명세, 끝난 작업 항목 | `state_dir` 파일, orca CLI(orca 오케스트레이터일 때), 명세 색인, gh(선택) |
+| `layers` | 계층별 현황 · 명세 · 대기열 · 판정 대기 · 기록 · 끝난 작업 항목 | `state_dir` 파일, 명세 색인, 설정에 따라 Orca CLI와 gh |
+| `run` | Orca Run 하나의 감독 세션 · 워커 카드 · 판정 대기 게이트 · 대기 Task · 최근 끝난 Task | Orca CLI |
 
 ### Run 보기
 
 - 머리줄: Run 선택(기본 자동), 감독 세션으로 이동 버튼, Run 목표 · `consumer_generation`, 갱신 시각, 새로고침.
 - 자동 선택은 목표의 첫 낱말이 `aw:<project.name>`인 첫 Run을 고른다. 없으면 목표의 첫 낱말이 프로젝트 이름인 첫 수동 Run을 고른다. 선택 목록과 직접 지정한 Run ID에도 같은 프로젝트 조건을 적용한다. [Run 이름 규칙](../docs/adr/0013-orca-orchestrator.md)
-- 숫자 칩: 워커, 판정 대기 게이트, 입력 대기 워커, 실패, 멈춤 의심 워커, 대기 Task.
+- 상단 요약에는 워커, 판정 대기 게이트, 입력 대기 워커, 실패, 멈춤 의심 워커, 대기 Task 수가 보인다. 게이트를 읽지 못하면 요약과 대기 Task 표에 `?`가 보인다.
 - 감독 카드: `<state_dir>/runs/<run>/launch-receipt.json`(runtime/v1 영수증)의 `new_session` 으로 찾는다. 영수증이 없으면 제목에 Run 목표가 든 가장 최근 채팅을 감독으로 본다.
 - 워커 카드(dispatched Task 마다 하나): 단계 · 작업 항목 꼬리표, 상태 색, 에이전트 · liveness · activity, 그 항목의 판정 대기 게이트, 터미널 열기 버튼. 마지막 출력은 `tailLines`를 지정한 경우에 보인다.
 - Task 제목은 orca 어댑터의 직렬화 `<stage> <item> <사람 제목>[ <꼬리>]…` 로 읽는다. 이 꼴이 아니면 처음 나오는 `#<키>` 를 작업 항목으로 본다.
@@ -66,16 +67,62 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
 
 ### 층 보기
 
+계층별 현황에서 카드를 누르면 선택한 계층이 맡은 요청이 보인다. 전체 계층을 누르거나 같은 카드를 다시 누르면 전체 목록으로 돌아간다.
+
+- 진행 중인 요청에서 화살표가 있는 제목을 누르면 거친 단계와 남은 단계를 펼쳐 볼 수 있다. 보드를 새로고침해도 펼친 요청과 선택한 경로 필터는 유지된다.
+- 판정 대기 버튼을 누르면 L4 감독의 질문 목록으로 이동한다. 지원하는 Orca 게이트는 질문 오른쪽에 YES · NO 버튼이 있다. NO를 누르면 사유를 입력한다.
+
+| 게이트 | YES | NO |
+| --- | --- | --- |
+| 후속 작업 | 카드 범위로 진행 | 사유와 함께 보류 |
+| 구현 승인 | 승인된 계획으로 착수 | 사유를 분석 단계에 보내 계획 수정 |
+| 보안 | 보안 확인 통과 | 사유를 구현 단계에 보내 보안 수정 |
+| 머지 | 이미 머지된 전달물 확인 | 사유와 함께 머지 보류 |
+
+판정 요청은 대상 Run에 저장되고 감독이 기존 게이트 절차로 처리한다. 바로 깨울 감독이 없으면 다음 `gates` 호출에서 이어간다. 그 밖의 게이트는 감독 세션에서 원래 선택지로 판정한다.
+- 좁은 화면에서는 요청마다 현재 계층과 상태를 함께 보여 준다. 끝난 작업 항목과 명세, 게이트도 세로로 읽을 수 있다.
+
+#### 계층별 모델과 effort
+
+계층 카드 아래에 첫 런타임(`runtime.targets` 의 첫 값)의 모델과 effort 가 보인다. 카드를 누르면 계층 상세 맨 위에서 런타임마다 선택 상자로 고를 수 있다. 고르면 바로 저장한다. [ADR 0027](../docs/adr/0027-board-model-settings.md)
+
+| 계층 | 고르는 키 | 적용 시점 |
+| --- | --- | --- |
+| L1 · L2 · L5 | `models.design` · `plan` · `record`, `efforts` 같은 키 | 새 세션 |
+| L3 | `models.runner` · `efforts.runner` | 다음에 띄우는 러너 워커. inline 러너는 감독 세션을 함께 쓴다 |
+| L3a | `models.deep` · `models.standard`, `efforts.analyze` · `implement` · `review` · `ship` · `verify` | 대상 프로젝트에서 `aw agents gen` 으로 역할 정의를 다시 만든 뒤 |
+| L3a 전달물 리뷰 | `models.change-review` · `efforts.change-review`(비우면 `claude-opus-5-5` · `medium`) | 다음 전달물 리뷰부터. 역할 정의를 다시 만들지 않는다 |
+| L4 | `models.supervisor` · `efforts.supervisor` | 새 감독 세션 또는 감독 인계 |
+
+- 지금 돌고 있는 세션과 워커는 바뀌지 않는다.
+- 첫 항목은 개인 값을 지운다. 팀 `profile.toml` 에 값이 있으면 `팀 설정 · <값>`, 없으면 `<런타임> 기본값` 으로 보인다.
+- 모델 목록: claude-code 는 세션 모델 별칭(`opus` · `sonnet` · `haiku` · `fable` · `opusplan`), codex 는 Codex 모델 목록에서 보이는 모델을 priority 순으로 보인다. effort 목록은 그 계층에 적용되는 모델이 받는 값이다. 목록에 없는 지금 값은 `(목록 밖)` 으로 남는다.
+- 화면이 읽은 뒤 개인 파일이 바뀌었으면 저장하지 않고 다시 고르라고 알린다. 임시 파일에 쓴 뒤 이름을 바꾸므로 반쯤 쓴 파일이 남지 않는다. 권한은 `0600` 이다.
+- 개인 파일의 값은 한 줄 표(`runner = { codex = "…" }`), `[models.runner]` 표, `[models]` 아래 점 키 꼴을 고칠 수 있다. 그 밖의 꼴이면 고치지 않고 파일에서 직접 고치라고 알린다.
+- 보드 파일이 `project` 만 정하고 `profile` 을 정하지 않으면 고를 수 없다.
+
+| 계층 | 확인하는 내용 |
+| --- | --- |
+| L1 설계 | 명세 색인의 ID와 상태. 색인에 없는 초안은 `manual`로 표시할 수 있다 |
+| L2 계획 | 분해 잠금, 승인 명세별 작업 항목 ID와 종료 건수 |
+| L3 실행 러너 | 작업 공간 준비 · 검사 · 머지 전 정렬, 되돌림 횟수 |
+| L3a 단계 역할 | 분석 · 구현 · 전달 · 검증 중 현재 단계, 리뷰와 검증 회차 |
+| L4 감독 | 접수 · 승인 · 보안 · 머지 · 대기열, 작업 항목 상태가 없는 질문을 포함한 판정 대기 게이트 |
+| L5 기록 | 명세의 `code_sync`와 연결한 ADR · CIR 번호. 참조한 문서의 존재나 내용은 검사하지 않는다 |
+
+진행 중인 요청은 현재 계층 한 곳에서만 센다. 명세와 게이트는 따로 센다. 예를 들어 L3a에서 검증하는 항목에 질문이 있으면 L4의 판정 대기 목록에도 질문이 보인다. 계층별 현황은 프로젝트 전체를 보고, Run 선택은 Orca Run 화면에만 적용된다.
+
+다음 파일은 할 일 앱의 L4 감독 화면으로 열린다.
+
 ```json
-{ "view": "layers", "refreshSeconds": 30,
+{ "view": "layers", "layer": "L4", "refreshSeconds": 30,
   "profile": "~/work/todo-app/.agent-workflow/profile.toml",
   "manual": [{ "title": "자료를 기다리는 일", "layer": "L4", "label": "자료 대기", "note": "…", "tags": ["…"] }] }
 ```
 
-- 층 띠: 층마다 지금 그 층에 있는 행 수.
 - 진행 중 표: 행마다 지나온 층(✓) · 지금 층 · 다음 층(점선)과 막힌 것.
   1. 작업 항목 상태(`<state_dir>/items/*.json`, state/v1): `stage` 로 층을 정한다. analyze · implement · ship · verify → L3a, workspace · checks · align → L3, intake · approval · security · merge → L4. `spec_ref` 가 있으면 L1 · L2 를 지났다.
-  2. 작업 항목 상태가 없는 열린 Task → L4 대기열. inline 은 `<state_dir>/runs/<run>/tasks/*.json`(최근 Run 5개), orca 는 목표의 첫 낱말이 `aw:<project.name>` 인 Run 의 `task-list` 다. 손으로 만든 Run 은 층 보기에 넣지 않는다.
+  2. 상태가 없는 열린 Task는 L4에 표시한다. 게이트를 담는 `gate` Task는 대기열에서 뺀다. inline은 상태 폴더에서 최근 Run 5개를 읽는다. 목표 첫 낱말이 다른 프로젝트 이름이면 건너뛴다. Orca는 첫 낱말이 `aw:<project.name>`인 Run의 Task와 게이트를 읽는다.
   3. 명세 색인(`<specs_dir>/_index.md`)의 승인된 명세: 분해 잠금 파일(`<state_dir>/locks/decompose-<SPEC>.lock`)이 있고 명세 `items` 가 비어 있으면 L2(분해 중이거나 멈춤), 작업 항목이 모두 끝났는데 `code_sync` 가 `synced` 가 아니면 L5(drift 대기), 러너가 없으면 L4(착수 전). 잠금 파일은 분해가 끝나도 지우지 않으므로(`scripts/awf/fsutil.py`) 파일만으로 분해 중이라고 보지 않는다. `items` 는 한 줄 꼴과 블록 꼴(`  - W-0012`)을 모두 읽는다.
   4. `manual`: 데이터로 알 수 없는 일을 손으로 적는다(최대 20개).
 - 끝난 작업 항목 표: `status` 가 done · closed 인 작업 항목. 경로(state/v1 `route`)로 거를 수 있다. 거친 층은 L3 · L3a · L4 에 `spec_ref` 가 있으면 L1 · L2, 명세 `code_sync` 가 `synced` 면 L5 를 더한다.
@@ -96,13 +143,13 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
 
 profile 에서 읽는 키: `project.name`(없으면 `<프로젝트 루트>/.agent-workflow/profile.toml` 의 프로젝트 폴더 이름), `paths.state_dir` · `paths.knowledge_dir` · `paths.specs_dir`, `tracker.repo`(`tracker.kind` 가 `github` 일 때), `orchestrator.kind`. 경로의 `{project}` · `{tool}` · `{knowledge_dir}` · `~` 를 펼친다. 보드는 TOML 전체를 해석하지 않고 표 아래의 `키 = "문자열"` 줄만 읽는다.
 
-프로젝트마다 보드 파일을 하나씩 두면 탭마다 다른 프로젝트를 볼 수 있다. 상태 표시줄은 플러그인 설정의 대상만 본다.
+프로젝트마다 보드 파일을 하나씩 두면 탭마다 다른 프로젝트를 볼 수 있다. 상태 표시줄은 플러그인 설정의 대상만 본다. 플러그인 설정의 `orchestrator`가 `auto`이면 profile에 지정한 종류를 따른다. 보드 파일은 종류를 직접 지정할 수 있다.
 
 `orchestrator`:
 
 | 값 | Task · 게이트를 읽는 곳 |
 | --- | --- |
-| `inline` | `<state_dir>/runs` 만 |
+| `inline` | 계층별 현황에서 `<state_dir>/runs`만 읽는다. Orca Run 화면과 상태 표시줄에서는 Orca Run을 조회하지 않는다 |
 | `orca` | 목표의 첫 낱말이 `aw:<project.name>` 인 orca Run 만 |
 | `auto`(기본) | `<state_dir>/runs`, 그리고 프로젝트 이름이 있으면 orca Run 도 |
 
@@ -110,7 +157,7 @@ profile 에서 읽는 키: `project.name`(없으면 `<프로젝트 루트>/.agen
 
 1. Settings → Plugins → Agent Workflow Board에서 `profile`을 대상 프로젝트의 profile.toml 경로로 지정한다.
 2. 명령 팔레트에서 Agent Workflow Board: 보드 열기를 실행하거나 상태 표시줄의 보드 항목을 누른다. 활성화된 보드가 여러 개이면 Settings의 Plugins에서 하나를 활성화한 상태로 둔다.
-3. 층 보기를 열려면 `"view": "layers"`를 적은 `.awboard` 파일을 만들어 Orca에서 연다.
+3. 계층별 현황에서 원하는 카드를 누른다. 기존 파일이 Run으로 열려도 같은 탭에서 계층별 현황을 선택할 수 있다.
 
 파일이 워크스페이스 밖에 있으면 orca 가 그 폴더를 폴더 워크스페이스로 사이드바에 추가한다. 보드는 보드 파일을 고치지 않는다.
 
@@ -118,7 +165,8 @@ profile 에서 읽는 키: `project.name`(없으면 `<프로젝트 루트>/.agen
 
 | 키 | 기본값 | 뜻 |
 | --- | --- | --- |
-| `view` | `run` | `run` · `layers` |
+| `view` | 새 파일 `layers` | `run` · `layers`. `view`와 `layer`가 모두 없으면 `run` |
+| `layer` | 전체 계층 | `L1` · `L2` · `L3` · `L3a` · `L4` · `L5`. `view`를 생략하면 선택한 계층부터 연다 |
 | `run` | `auto` | Run 보기의 Run. 같은 프로젝트의 Run ID 또는 자동 선택 |
 | `refreshSeconds` | `run` 10 · `layers` 30 | 5~600 |
 | `profile` · `project` · `stateDir` · `specsDir` · `repo` · `orchestrator` | 없음 | 대상 프로젝트. 위 절 |
@@ -162,7 +210,7 @@ orca 플러그인 API 에는 Run · Task · 게이트 조회가 없다. 그래�
 - orca 는 오케스트레이션 이벤트를 플러그인에 주지 않는다. 보드는 주기 갱신과 `agent.status.changed` 로 다시 읽는다.
 - 러너 워커 안의 단계 역할(서브에이전트) 진행은 orca 가 모른다. 카드에는 터미널 마지막 줄로만 보인다. 층 보기는 state/v1 `stage` 로 보인다.
 - CLI JSON 모양은 orca 판이 바뀌면 달라질 수 있다. 확인한 판: orca 1.4.288.
-- 개인 덮어쓰기는 profile.toml 옆의 `profile.local.toml` 만 읽는다. profile/v1 이 함께 찾는 메인 체크아웃의 개인 파일과 `AW_PROFILE_LOCAL` 은 읽지 않는다. 그 값이 필요하면 보드 파일이나 설정에 직접 적는다.
+- 개인 덮어쓰기는 profile.toml 옆의 `profile.local.toml` 만 읽는다. profile/v1 이 함께 찾는 메인 체크아웃의 개인 파일과 `AW_PROFILE_LOCAL` 은 읽지 않는다. 그 값이 필요하면 보드 파일이나 설정에 직접 적는다. 모델과 effort 도 같다. profile 이 워크트리 안에 있으면 보드가 고친 값은 그 워크트리에만 적용되고, `AW_PROFILE_LOCAL` 을 쓰면 그 파일의 값이 보드가 고친 값을 이긴다.
 - 확장자는 `.awboard` 다. 다른 플러그인과 확장자가 겹치지 않게 골랐다.
 
 ## 소스 배포
@@ -187,7 +235,15 @@ orca plugin check . --json
 | --- | --- |
 | `src/target.ts` | profile · 설정 · 보드 파일로 대상 프로젝트를 정한다 |
 | `src/model.ts` | Run 보기 스냅샷. Task 제목 · 게이트 질문 직렬화 읽기 |
-| `src/layers.ts` | 층 보기 스냅샷 |
+| `src/layers.ts` · `src/layers/schema.ts` | 계층별 집계와 화면에서 공유하는 자료 구조 |
+| `src/layers/sources.ts` | 파일 · inline · Orca · PR 조회와 형식 변환 |
+| `src/layers/specs.ts` | L1 명세 · L2 작업 항목 연결 · L5 기록 |
+| `src/layers/items.ts` | L3 러너 · L3a 단계 역할 · L4의 현재 단계, 종료 항목 |
+| `src/layers/supervision.ts` | L4의 판정 대기 질문과 대기열 |
 | `src/cli.ts` | orca · gh 허용 목록과 동시 실행 제한 |
+| `src/model-settings.ts` · `src/model-files.ts` | 계층별 모델 · effort 읽기, 선택지, 개인 파일 한 칸 고치기 |
 | `src/worker.ts` | 요청 처리 · 캐시 · 상태 표시줄 |
-| `editor/board.ts` · `editor/layers.ts` | 커스텀 에디터 화면 |
+| `editor/config.ts` · `editor/board.ts` | 보드 파일 해석, 보기 전환과 갱신 |
+| `editor/layers.ts` · `editor/run.ts` · `editor/ui.ts` | 계층별 현황, Run 화면, 공통 화면 요소 |
+| `editor/models.ts` | 계층 카드의 모델 요약과 계층 상세의 모델 · effort 선택 상자 |
+| `editor/styles.ts` | Orca 테마와 화면 너비에 따라 달라지는 보드 스타일 |

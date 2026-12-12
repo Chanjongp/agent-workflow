@@ -1,5 +1,6 @@
-// 워커가 orca CLI 를 부르는 유일한 통로. 읽기 명령과 화면 전환 명령만 허용한다.
+// 워커가 orca CLI 를 부르는 유일한 통로. 보드의 읽기, 화면 이동, 판정 알림을 허용한다.
 import { execFile } from 'node:child_process'
+import { BOARD_DECISION_ID, BOARD_DECISION_NOTICE, BOARD_DECISION_SUBJECT } from './gate-choices'
 import type { Exec } from './model'
 
 /** 허용하는 `orca <group> <command>` 쌍. 상태를 바꾸는 오케스트레이션 명령은 없다. */
@@ -23,6 +24,14 @@ const ALLOWED: readonly (readonly [string, string])[] = [
 export const MAX_CONCURRENT = 4
 
 export function isAllowed(args: readonly string[]): boolean {
+  if (args[0] === 'orchestration' && args[1] === 'send') {
+    return args.length === 13 && args[2] === '--to' &&
+      args[3].startsWith('run:') && BOARD_DECISION_ID.test(args[3].slice(4)) &&
+      args[4] === '--type' && args[5] === 'handoff' &&
+      args[6] === '--subject' && args[7] === BOARD_DECISION_SUBJECT &&
+      args[8] === '--body' && args[9] === BOARD_DECISION_NOTICE &&
+      args[10] === '--environment' && args[11] === 'local' && args[12] === '--json'
+  }
   return (
     ALLOWED.some(([group, command]) => args[0] === group && args[1] === command) &&
     args.every((arg) => typeof arg === 'string' && !/[\r\n\0]/.test(arg))

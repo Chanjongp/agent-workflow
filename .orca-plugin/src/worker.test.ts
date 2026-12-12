@@ -1,6 +1,6 @@
 // 워커를 가짜 호스트 위에서 띄워 CLI 를 실제로 부르지 않는 경로만 확인한다(없는 orca 경로를 준다).
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { boardPluginKey, cliLoad, isAllowed, makeExec, MAX_CONCURRENT } from './cli'
@@ -123,8 +123,8 @@ test('opens a board with the Git publisher key and preserves an existing board f
   const worker = await mountWorker(main, { host, commands: ['board.open'] })
   try {
     assert.equal(await worker.command('board.open'), '보드를 열었어요')
-    assert.equal(JSON.parse(await readFile(boardFile, 'utf8')).run, 'auto')
-    const custom = '{"view":"layers"}'
+    assert.deepEqual(JSON.parse(await readFile(boardFile, 'utf8')), { view: 'layers', run: 'auto' })
+    const custom = '{"run":"auto","refreshSeconds":10}'
     await writeFile(boardFile, custom, { encoding: 'utf8' })
     await worker.command('board.open')
     assert.equal(await readFile(boardFile, 'utf8'), custom)
@@ -239,5 +239,70 @@ test('a layers request reads the profile named by the board file', async () => {
     assert.deepEqual(snap.errors, [])
   } finally {
     await worker.deactivate()
+  }
+})
+
+test('a configured inline project never polls the Orca backend even from the Run view or status bar', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'aw-board-'))
+  const profile = join(dir, 'profile.toml')
+  await writeFile(profile, '[project]\nname = "todo-app"\n[orchestrator]\nkind = "inline"\n', { encoding: 'utf8' })
+  const host = mockHost({ settings: { profile, orchestrator: 'auto', statusBarSeconds: 3600, orcaPath: '/nonexistent/orca' } })
+  const worker = await mountWorker(main, { host, commands: ['board.open'] })
+  try {
+    const snap = await worker.request('board.snapshot', {})
+    assert.equal(snap.project, 'todo-app')
+    assert.equal(snap.runId, null)
+    assert.match(snap.supervisorNote ?? '', /inline/)
+    assert.equal((await firstStatus(host))?.text, '계층별 현황')
+    assert.deepEqual(worker.logs, [])
+  } finally {
+    await worker.deactivate()
+  }
+})
+
+test('a model change rewrites one cell of the personal profile and keeps the team profile', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'aw-board-models-'))
+  const codex = join(dir, 'codex-home')
+  await mkdir(codex, { recursive: true })
+  await writeFile(join(codex, 'models_cache.json'), JSON.stringify({ models: [
+    { slug: 'cx-mid', visibility: 'list', priority: 1, supported_reasoning_levels: [{ effort: 'medium' }, { effort: 'high' }] }
+  ] }), { encoding: 'utf8' })
+  const profile = join(dir, 'profile.toml')
+  const team = '[project]\nname = "todo-app"\n[runtime]\ntargets = ["codex"]\n[models]\nrunner = { codex = "cx-mid" }\n'
+  await writeFile(profile, team, { encoding: 'utf8' })
+  const localPath = join(dir, 'profile.local.toml')
+  await writeFile(localPath, '# 개인 값\n[efforts]\nrunner = { codex = "medium" }\n', { encoding: 'utf8', mode: 0o600 })
+  const previous = process.env.CODEX_HOME
+  process.env.CODEX_HOME = codex
+  const host = mockHost({ settings: { statusBarSeconds: 0, orcaPath: '/nonexistent/orca' } })
+  const worker = await mountWorker(main, { host, commands: ['board.open'] })
+  try {
+    const target = { profile }
+    const before = await worker.request('board.models', { target })
+    assert.equal(before.file, localPath)
+    assert.deepEqual(before.runtimes, ['codex'])
+    assert.deepEqual(before.slots.find((s) => s.section === 'models' && s.key === 'runner'),
+      { section: 'models', key: 'runner', runtime: 'codex', team: 'cx-mid', local: '' })
+
+    const after = await worker.request('board.setModel',
+      { target, section: 'efforts', key: 'runner', runtime: 'codex', value: 'high', expected: 'medium' })
+    assert.equal(after.slots.find((s) => s.section === 'efforts' && s.key === 'runner')?.local, 'high')
+    assert.equal(await readFile(localPath, 'utf8'), '# 개인 값\n[efforts]\nrunner = { codex = "high" }\n')
+    assert.equal((await stat(localPath)).mode & 0o777, 0o600)
+    assert.equal(await readFile(profile, 'utf8'), team)
+    assert.deepEqual((await readdir(dir)).sort(), ['codex-home', 'profile.local.toml', 'profile.toml'])
+
+    // 화면이 본 값과 파일이 다르면 쓰지 않는다.
+    await assert.rejects(worker.request('board.setModel',
+      { target, section: 'efforts', key: 'runner', runtime: 'codex', value: 'medium', expected: 'medium' }), /바뀌었어요/)
+    await assert.rejects(worker.request('board.setModel',
+      { target, section: 'guard', key: 'runner', runtime: 'codex', value: 'x', expected: '' } as never), /읽을 수 없어요/)
+    const locked = await worker.request('board.models', { target: { project: 'todo-app' } })
+    assert.match(locked.locked, /profile 경로/)
+  } finally {
+    if (previous === undefined) delete process.env.CODEX_HOME
+    else process.env.CODEX_HOME = previous
+    await worker.deactivate()
+    await rm(dir, { recursive: true, force: true })
   }
 })

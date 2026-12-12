@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "key": "W-0003",
+  "item_title": "마감일이 지난 할 일 강조하기",
+  "route": "standard",
+  "stage": "approval",
+  "status": "waiting",
+  "created_at": "2026-01-01T09:00:00Z",
+  "updated_at": "2026-01-01T09:05:00Z",
+  "rollbacks": {
+    "checks": 0,
+    "review": 0,
+    "verify": 0,
+    "decision": 0
+  },
+  "owner": null
+}

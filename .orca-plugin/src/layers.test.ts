@@ -273,3 +273,77 @@ test('gatherLayers with orchestrator inline never calls orca and reports a missi
   assert.ok(got.errors.some((e) => e.includes('/missing/items')))
   assert.ok(got.sources.some((e) => e.startsWith('inline Run 없음')))
 })
+
+test('six layers count each request once, independent of title and tracker id', () => {
+  const snap = assembleLayers(input({
+    awItems: [
+      item({ key: '17', stage: 'checks', route: 'direct', item_title: 'L4 감독', change_ref: '31' }),
+      item({ key: 'new-copy', item_id: 'X-3', stage: 'verify', item_title: 'L3', verify_run: 2 }),
+      item({ key: 'W-0002', stage: 'approval', status: 'waiting' }),
+      item({ key: 'W-0001', stage: 'done', status: 'done', spec_ref: 'SPEC-0001' })
+    ],
+    specs: [spec({ records: ['ADR-0001', 'CIR-0002'] }), spec({ id: 'SPEC-0002', items: [], lockSince: 0 })],
+    manual: [{ title: '문구 초안', layer: 'L1' }]
+  }))
+  assert.deepEqual(snap.counts, { L1: 1, L2: 1, L3: 1, L3a: 1, L4: 1, L5: 1 })
+  assert.ok(snap.open.every((row) => Object.values(row.cells).filter((c) => c.s === 'now').length === 1))
+  assert.equal(snap.open[0].cells.L4.note, 'intake ✓')
+  assert.ok(snap.open[0].tags.includes('change 31'))
+  assert.ok(snap.open[1].details.includes('검증 2회차'))
+  assert.equal(snap.specs[0].finished, 1)
+  assert.deepEqual(snap.specs[0].records, ['ADR-0001', 'CIR-0002'])
+})
+
+test('the L4 inbox retains standalone gates without inventing a queue entry or moving a role', () => {
+  const g = { id: 'g1', item: 'X-3', kind: 'decision', stage: 'verify', status: 'pending', question: 'decision X-3 verify D-1 문구' }
+  const snap = assembleLayers(input({
+    awItems: [item({ key: 'new-copy', item_id: 'X-3', stage: 'verify' })],
+    awTasks: [{ id: 'task-1', status: 'blocked', stage: 'gate', item: 'X-4', title: '승인' }],
+    awGates: [
+      g, { ...g, id: 'g2', item: 'X-4', question: 'decision X-4 D-2 색상' },
+      { ...g, id: 'g3', status: 'resolved' }
+    ]
+  }))
+  assert.deepEqual(snap.pending.map((gate) => [gate.id, gate.question]), [['g1', 'D-1 문구'], ['g2', 'D-2 색상']])
+  assert.equal(snap.open.length, 1)
+  assert.equal(snap.open[0].current, 'L3a')
+  assert.equal(snap.open[0].cells.L4.label, '게이트 1')
+  assert.equal(snap.counts.L4, 0)
+})
+
+test('a partially finished spec stays visible and an unknown stage is not supervision', () => {
+  const snap = assembleLayers(input({
+    awItems: [item({ stage: 'done', status: 'done' }), item({ key: 'W-0009', stage: 'other' })],
+    specs: [spec({ items: ['W-0001', 'W-0002'] })]
+  }))
+  assert.deepEqual(snap.open.map((r) => [r.key, r.current]), [['SPEC-0001', 'L4']])
+  assert.equal(snap.specs[0].finished, 1)
+  assert.ok(snap.errors[0].includes('W-0009'))
+})
+
+test('inline reads only matching Runs and spec files within the configured index', async () => {
+  const files: Record<string, string> = {
+    '/s/runs/run-1/run.json': '{"objective":"demo 항목"}',
+    '/s/runs/run-2/run.json': '{"objective":"demo-extra 항목"}',
+    '/s/runs/run-1/gates/g.json': '{"id":"g","item":"A1","status":"pending","question":"결정"}',
+    '/k/_index.md': [
+      '| SPEC-0001 | 목록 | approved | - | - | list.md |',
+      '| SPEC-0002 | 검색 | approved | - | - | ../other.md |',
+      '| SPEC-0003 | 제목 | approved | - | - | missing.md |'
+    ].join('\n'),
+    '/k/list.md': '---\nid: SPEC-0001\nadr: [ADR-0001]\ncir:\n  - CIR-0002\ncode_sync: synced\n---\n'
+  }
+  const reads: string[] = []
+  const dirs: Record<string, string[]> = { '/s/runs': ['run-1', 'run-2'], '/s/runs/run-1/gates': ['g.json'] }
+  const unexpected = async () => { throw new Error('unexpected CLI') }
+  const result = assembleLayers(await gatherLayers({
+    readText: async (p) => { reads.push(p); return files[p] ?? null },
+    listDir: async (p) => { reads.push(p); return dirs[p] ?? [] },
+    mtimeOf: async () => null, orca: unexpected, gh: unexpected
+  }, { project: 'demo', orchestrator: 'inline', stateDir: '/s', specsDir: '/k', repo: '', now: 0, manual: [] }))
+  assert.ok(!reads.some((p) => p.includes('run-2/gates') || p.includes('run-2/tasks') || p.includes('other.md')))
+  assert.deepEqual(result.pending.map((g) => g.run), ['run-1'])
+  assert.deepEqual(result.specs[0].records, ['ADR-0001', 'CIR-0002'])
+  assert.equal(result.errors.length, 2)
+  assert.equal(result.open.length, 0)
+})

@@ -88,7 +88,7 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
 3. 설치가 필요하면 `<agent-workflow>/.orca-plugin` 이 있는지 확인하고 `orca plugin install "<agent-workflow>/.orca-plugin"` 을 실행한다. Orca가 권한 검토를 요청하면 사람이 화면에서 검토하도록 안내한다. 설치 또는 승인이 끝나지 않으면 이후 단계를 완료한 것으로 보고하지 않는다. 플러그인 캐시에서 설치하는 경우 캐시가 갱신되거나 제거될 수 있으므로 안정적인 체크아웃 경로를 권한다.
 4. Orca Settings → Plugins → Agent Workflow Board에서 `profile` 을 `<대상>/.agent-workflow/profile.toml` 의 절대 경로로 설정한다. 기존 설정이 다른 프로젝트를 가리키면 덮어쓰지 않고, [프로젝트별 보드 파일](../../.orca-plugin/README.md#대상-프로젝트)을 쓰는 방법도 안내한다.
 5. Orca 명령 팔레트에서 `Agent Workflow Board: 보드 열기` 를 실행하거나 상태 표시줄 항목을 누른다. 명령은 등록된 플러그인이 제공하며 별도 팔레트 설정은 필요 없다. 대상 프로젝트와 보드 표시를 확인하고, 실제로 열어 확인하지 못했다면 수동 확인 단계로 남긴다.
-6. 기본 화면은 Run 보기다. 작업 항목별 층은 `view` 가 `layers` 인 `.awboard` 파일을 열도록 안내한다. 상세 설정과 샘플은 [보드 안내](../../.orca-plugin/README.md#프로젝트-보드-열기)를 따른다.
+6. 새 보드는 계층별 현황으로 열린다. 기존 보드는 파일이 지정한 보기로 열린다. 상단에서 계층별 현황과 Orca Run을 전환하고, 계층 카드를 눌러 담당 작업을 확인하도록 안내한다. 상세 설정과 샘플은 [보드 안내](../../.orca-plugin/README.md#프로젝트-보드-열기)를 따른다.
 
 ## 절차 — models
 

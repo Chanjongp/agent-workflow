@@ -23,7 +23,7 @@ declare module 'node:fs/promises' {
   export function mkdtemp(prefix: string): Promise<string>
   export function mkdir(path: string, options: { recursive: true }): Promise<string | undefined>
   export function readdir(path: string): Promise<string[]>
-  export function stat(path: string): Promise<{ mtimeMs: number }>
+  export function stat(path: string): Promise<{ mtimeMs: number; mode: number }>
 }
 
 declare module 'node:os' {

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "key": "W-0002",
+  "item_title": "빈 목록에 안내 문구 표시하기",
+  "route": "direct",
+  "stage": "checks",
+  "status": "active",
+  "created_at": "2026-01-01T09:00:00Z",
+  "updated_at": "2026-01-01T09:05:00Z",
+  "rollbacks": {
+    "checks": 0,
+    "review": 0,
+    "verify": 0,
+    "decision": 0
+  },
+  "owner": {
+    "run_key": "demo",
+    "since": "2026-01-01T09:05:00Z"
+  }
+}

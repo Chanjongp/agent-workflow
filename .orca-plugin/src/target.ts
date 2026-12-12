@@ -203,7 +203,10 @@ export function resolveTarget(
         notes.push(`profile 을 읽지 못했어요: ${p.path}`)
       }
     }
-    layers.push(layerFromFields(fields))
+    const direct = layerFromFields(fields)
+    // 설정 화면이 보낸 기본값 auto가 profile의 명시적인 backend를 지우지 않게 한다.
+    if (fields === settings && direct.orchestrator === 'auto') delete direct.orchestrator
+    layers.push(direct)
   }
   const v: Layer = Object.assign({}, ...layers)
 

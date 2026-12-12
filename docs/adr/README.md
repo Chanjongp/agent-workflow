@@ -14,7 +14,7 @@
 | [0010](0010-change-intent-records.md) | L5 기록은 ADR 과 변경 의도 기록(CIR) 두 가지 | 승인 |
 | [0011](0011-personal-profile-override.md) | 개인 값은 profile.local.toml 로 덮어쓴다 | 승인 |
 | [0013](0013-orca-orchestrator.md) | orca 오케스트레이터 어댑터를 구현한다 | 승인 |
-| [0014](0014-orca-board-plugin.md) | orca 보드 플러그인을 저장소 안 `.orca-plugin/` 에 둔다 | 승인 |
+| [0014](0014-orca-board-plugin.md) | orca 보드 플러그인을 저장소 안 `.orca-plugin/` 에 둔다 | 일부 대체됨(→ 0026, 0027) |
 | [0015](0015-github-tracker-write-adapter.md) | github 트래커 쓰기 어댑터 1단계를 구현한다 | 승인 |
 | [0016](0016-handoff-hook.md) | 인계 측정을 런타임 훅으로 강제한다 | 승인 |
 | [0017](0017-screen-draft-earlier.md) | 화면 초안 대조를 implement · review 로 앞당긴다 | 승인 |
@@ -27,6 +27,7 @@
 | [0024](0024-codex-runtime.md) | Codex 단계 역할을 독립 세션으로 실행한다 | 적용 |
 | [0025](0025-followup-gates.md) | 후속 작업 누락을 찾고 인박스에서 재개한다 | 적용 |
 | [0026](0026-board-gate-decisions.md) | Orca 보드의 사용자 판정을 Run에 연결한다 | 적용 |
+| [0027](0027-board-model-settings.md) | Orca 보드에서 계층별 모델과 effort 를 고른다 | 적용 |
 | [0028](0028-change-review.md) | 전달물을 만든 뒤 Claude 가 리뷰하고 코멘트를 단다 | 적용 |
 
 0012 는 비어 있는 번호다.
