@@ -49,6 +49,8 @@ description: 감독(L4) 스킬. 요청 · 작업 항목 ID · 명세 경로를 �
 
 ### C. 깨어날 때 (러너가 질문 · 완료 보고를 보냈거나 사람이 말했을 때)
 
+Orca 보드 판정 알림을 받거나 `gates` 를 열면 현재 Run 의 [보드 판정 요청](references/gates.md#보드-판정-요청)을 먼저 확인한다.
+
 1. `aw msg inbox --json` 으로 처리하지 않은 메시지를 오래된 것부터 읽는다.
 2. `question` 은 질문 분류표로 나눈다. 감독이 가진 값으로 답이 정해지는 `Q-n` 은 바로 답하고, 나머지는 게이트를 만든다(`aw gates create`, [gates.md](references/gates.md#질문-분류)).
 3. `done` 은 첫 줄과 실제로 끝난 범위로 다음 행동을 고른다([gates.md](references/gates.md#완료-보고-처리)). 완료하지 않은 항목은 다음 Task 를 띄우거나, 사람의 판정이 필요하면 게이트를 만든 뒤 처리함으로 적는다.

@@ -32,9 +32,9 @@ import time
 from pathlib import Path
 
 from . import backend_base as bb
-from . import fsutil, state
+from . import board_decisions, fsutil, state
 
-FINDING_KINDS = ("STALLED", "UNGATED_ASK", "ANSWER_UNSENT", "MERGED_OPEN", "CLOSED_OPEN", "FOLLOWUP_MISSING")
+FINDING_KINDS = ("BOARD_DECISION", "STALLED", "UNGATED_ASK", "ANSWER_UNSENT", "MERGED_OPEN", "CLOSED_OPEN", "FOLLOWUP_MISSING")
 CHANGE_GATE_KINDS = {"security", "merge"}
 DEFAULT_GRACE = {"stall_grace_min": 20, "ask_grace_min": 10}
 
@@ -208,6 +208,9 @@ def check(prof: dict, backend: bb.BackendBase | None = None) -> dict:
                          "change": change, "gate": gate or "-", "merged_at": st.get("MERGED_AT") or "-"})
 
     findings.extend(_missing_followups(prof, tasks, pending, task_by_id))
+    for run in runs:
+        for request in board_decisions.pending(prof, run):
+            findings.append({"kind": "BOARD_DECISION", "id": request["id"], "run": run, "gate": request["gate"]})
     findings.sort(key=lambda f: FINDING_KINDS.index(f["kind"]))
     return {"findings": findings, "health": "findings" if findings else "ok", "count": len(findings),
             "unchecked": changes.unchecked}

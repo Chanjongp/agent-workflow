@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 
+from .. import board_decisions
+from ..backend_base import BackendError
 from ..contracts import gate as gate_contract
 from ._ops import add_session, backend, op, read_text
 from ._util import emit, emit_json
@@ -60,6 +62,25 @@ def register(sub) -> None:
     o.add_argument("answer", help="워커 게이트: 선택지 번호 · 감독 게이트: 선택지 값(번호도 받는다)")
     add_session(o)
     o.set_defaults(func=op(run_resolve))
+
+    o = ops.add_parser("requests", help="보드에서 제출한 게이트 판정 요청을 읽는다")
+    o.add_argument("--run")
+    add_session(o)
+    o.set_defaults(func=op(run_requests))
+
+    o = ops.add_parser("apply-request", help="보드의 선택을 게이트 판정에 반영한다")
+    o.add_argument("--run", required=True)
+    o.add_argument("gate")
+    o.add_argument("request")
+    add_session(o)
+    o.set_defaults(func=op(run_apply_request))
+
+    o = ops.add_parser("acknowledge", help="후속 행동을 확인한 판정 요청을 처리 기록으로 옮긴다")
+    o.add_argument("--run", required=True)
+    o.add_argument("gate")
+    o.add_argument("request")
+    add_session(o)
+    o.set_defaults(func=op(run_acknowledge))
 
     o = ops.add_parser("move", help="워커 없는 pending 게이트를 지금 Run 으로 옮긴다")
     o.add_argument("--from", dest="from_run", required=True)
@@ -168,6 +189,55 @@ def run_next(args) -> int:
 
 def run_resolve(args) -> int:
     emit(**backend(args).gate_resolve(args.gate, args.answer))
+    return 0
+
+
+def run_requests(args) -> int:
+    b = backend(args)
+    run = b.current_run_id(args.run)
+    if not run:
+        emit_json([])
+        return 0
+    if not b.owns_objective(b.run_json(run).get("objective", "")):
+        raise BackendError(2, "wrong-project", "현재 프로젝트의 Run 을 지정하세요")
+    requests = board_decisions.pending(b.prof, run)
+    gates = {g["id"]: g for g in b.gate_list(run=run, status="all")} if requests else {}
+    emit_json([{**req, "status": board_decisions.gate_status(req, gates)} for req in requests])
+    return 0
+
+
+def _request_coordinator(args):
+    b = backend(args)
+    if b.current_run_id(None) != args.run or not b.owns_objective(b.run_json(args.run).get("objective", "")):
+        raise BackendError(3, "not-coordinator", "해당 Run 의 감독이 판정 요청을 닫습니다")
+    return b
+
+
+def run_apply_request(args) -> int:
+    b = _request_coordinator(args)
+    requests = board_decisions.pending(b.prof, args.run)
+    request = next((req for req in requests if req["gate"] == args.gate and req["id"] == args.request), None)
+    if request is None:
+        raise BackendError(2, "not-found", "이 게이트의 판정 요청을 찾지 못했어요")
+    gates = {g["id"]: g for g in b.gate_list(run=args.run, status="all")}
+    status = board_decisions.gate_status(request, gates)
+    if status == "stale":
+        raise BackendError(3, "stale", "게이트의 위치나 판정이 바뀌었어요")
+    choice = request["choice"]
+    if choice == "defer":
+        emit(GATE=args.gate, CHOICE=choice, APPLIED="deferred")
+        return 0
+    if status == "pending":
+        b.gate_resolve(args.gate, board_decisions.resolution(request))
+    emit(GATE=args.gate, CHOICE=choice, APPLIED="yes" if status == "pending" else "already")
+    return 0
+
+
+def run_acknowledge(args) -> int:
+    b = _request_coordinator(args)
+    if not board_decisions.acknowledge(b.prof, args.run, args.gate, args.request):
+        raise BackendError(2, "not-found", "이 게이트의 판정 요청을 찾지 못했어요")
+    emit(ACKNOWLEDGED=args.request)
     return 0
 
 

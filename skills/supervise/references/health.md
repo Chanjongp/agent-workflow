@@ -10,6 +10,7 @@
 
 | 발견 줄 | 조건 |
 | --- | --- |
+| `BOARD_DECISION <request>` | 이 프로젝트의 Run 에 Orca 보드 판정 요청이 접수됐다 |
 | `STALLED <task>` | 러너 Task 가 `dispatched` 이고, 답을 기다리는 질문이 없고, 마지막 활동이 `limits.stall_grace_min` 보다 오래됐다. `retry_of=` 가 `-` 가 아니면 두 번째 멈춤이다. 워커 기록이 없으면 `liveness=missing` 이고 Task 를 만든 시각을 쓴다 |
 | `UNGATED_ASK <qid>` | 러너 질문에 게이트도 답도 없이 `limits.ask_grace_min` 이 지났다 |
 | `ANSWER_UNSENT <gate>` | 질문 묶음(`qid=`)의 게이트가 모두 풀렸는데 답을 보내지 않았다. ID 는 묶음의 첫 게이트다 |
@@ -37,6 +38,7 @@
 
 | 발견 | 감독 행동 |
 | --- | --- |
+| `BOARD_DECISION` | 해당 Run 의 [보드 판정 요청](gates.md#보드-판정-요청)을 읽고 처리한다 |
 | `STALLED`(`retry_of=-`) | 1) `aw task read <worker>` 의 끝 3줄로 원인을 한 줄 적는다. 2) 같은 기동 명세 · 모델로 재시도한다(`--retry-task`, 가장 최근 러너 인계 파일을 `RESUME_FROM` 으로, [intake.md](intake.md#다시-띄우기)). 다시 뜬 러너는 지금 위치를 다시 정한다 |
 | `STALLED`(재시도 Task) | 다시 띄우지 않는다. 원래 Task 를 `blocked` 로 두고, stall Task 와 게이트를 만든 뒤 알린다. 카드 `done` = 다시 띄운 러너도 보고 없이 멈췄다 + 원인 한 줄, `evidence` = 러너 출력 끝 3줄, `rollbacks` = `retry=<횟수>`. 원래 Task 가 `blocked` 라 같은 멈춤을 다시 알리지 않는다 |
 | `UNGATED_ASK` | 질문 처리를 지금 한다([gates.md](gates.md#질문-분류)). 같은 `qid` 의 게이트가 이미 있는지 먼저 본다 |
