@@ -272,8 +272,8 @@ gate/v1 레코드 전체에 백엔드 연결 필드 `run` 하나를 더한다.
 6. **기다리는 워커에 보내지 않음**: 답을 기다리는 워커에는 `msg.reply` 말고는 보내지 않는다. 같은 질문 묶음(`qid`)의 게이트가 모두 풀린 뒤 답을 한 번에 보낸다.
 7. **가장 최근 워커로 보냄**: 후속 메시지와 답은 그 항목의 같은 `stage` Task 중 가장 최근 Task 의 가장 최근 워커로 보낸다. 근거: 인계로 워커가 바뀌었을 수 있다.
 8. **게이트 중복 방지**: 감독은 `gate.create` 전에 `gate.list`(`qid`, `status=pending`)로 같은 `question_id` 의 게이트를 찾는다. 있으면 만들지 않는다.
-9. **게이트 이동 조건(L4)**: 옛 Run 에 워커(`dispatched` Task)나 워커 질문 게이트가 남아 있으면 옮기지 않고 사람에게 알린다. 워커 없는 게이트(`approval` · `security` · `merge` · `stall` · `environment`)만 남았으면 `gate.move` 로 지금 Run 에 옮긴다. 옮기기 전에, 전달물이 이미 머지된 `security` · `merge` 게이트는 `merged` 로 먼저 정리한다.
-10. **생존 감시는 읽기만**: 생존 감시는 `run.list_open` · `run.open_counts` · `task.list` · `worker.show`(또는 `worker.list`) · `msg.inbox` · `gate.list` 와 tracker/v1 `change_status` 만 부른다. 만들기 · 바꾸기 연산을 부르지 않는다. 마지막 활동 시각은 `started_at` 과, 워커가 받은 `reply` · `message` 와 워커가 보낸 `question` 의 시각 중 가장 늦은 것이다. `auto: true` 메시지는 활동으로 치지 않는다.
+9. **게이트 이동 조건(L4)**: 옛 Run 에 워커(`dispatched` Task)나 워커 질문 게이트가 남아 있으면 옮기지 않고 사람에게 알린다. 워커 없는 게이트(`approval` · `continuation` · `security` · `merge` · `stall` · `environment`)만 남았으면 `gate.move` 로 지금 Run 에 옮긴다. 옮기기 전에, 전달물이 이미 머지된 `security` · `merge` 게이트는 `merged` 로 먼저 정리한다.
+10. **생존 감시는 읽기만**: 생존 감시는 `run.list_open` · `run.open_counts` · `task.list` · `worker.show`(또는 `worker.list`) · `msg.inbox` · `gate.list` 와 tracker/v1 `change_status` 를 부른다. `state/v1` 작업 항목 실행 상태를 읽어 후속 작업 누락도 확인한다. 마지막 활동 시각은 `started_at` 과, 워커가 받은 `reply` · `message` 와 워커가 보낸 `question` 의 시각 중 가장 늦은 것이다. `auto: true` 메시지는 활동으로 치지 않는다.
 11. **게이트를 담는 Task 는 `blocked` 로 만든다**: 워커 없는 Task(`approval` · `security` · `merge` · `stall` · `environment` · `gate`)는 게이트가 풀릴 때까지 `blocked` 다. 감독은 게이트를 풀고 다음 일을 만든 뒤 그 Task 를 `completed` 로 닫는다. `ready` 로 두면 재개한 감독이 워커를 띄울 수 있다.
 12. **개인정보 금지**: `spec` · `body` · `question` · `card` · `result` 에 사람 이름 · 연락처 · 식별번호 · 계좌를 쓰지 않는다.
 13. **모르는 필드**: 소비자는 모르는 선택 필드와 모르는 `result` 코드를 무시하고, 모르는 `result` 코드는 뒤 글을 사람에게 그대로 보인다.

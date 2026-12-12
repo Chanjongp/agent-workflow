@@ -51,7 +51,7 @@ description: 감독(L4) 스킬. 요청 · 작업 항목 ID · 명세 경로를 �
 
 1. `aw msg inbox --json` 으로 처리하지 않은 메시지를 오래된 것부터 읽는다.
 2. `question` 은 질문 분류표로 나눈다. 감독이 가진 값으로 답이 정해지는 `Q-n` 은 바로 답하고, 나머지는 게이트를 만든다(`aw gates create`, [gates.md](references/gates.md#질문-분류)).
-3. `done` 은 첫 줄 상태어로 다음 행동을 고른다(완료 보고 → 감독 행동 표, [gates.md](references/gates.md#완료-보고-처리)).
+3. `done` 은 첫 줄과 실제로 끝난 범위로 다음 행동을 고른다([gates.md](references/gates.md#완료-보고-처리)). 완료하지 않은 항목은 다음 Task 를 띄우거나, 사람의 판정이 필요하면 게이트를 만든 뒤 처리함으로 적는다.
 4. 다 처리한 뒤 `aw msg inbox --mark` 로 처리함을 적는다.
 5. `aw gates list --status resolved --json` 에서 `answered_at` 이 없는 워커 게이트를 찾아 묶음 답을 보낸다. 사람이 백엔드 화면에서 직접 판정했을 수 있다.
 6. 게이트를 만들었으면 대기 게이트 수를 한 줄 알린다. 판정은 사람이 `gates` 로 한다.
@@ -64,10 +64,10 @@ description: 감독(L4) 스킬. 요청 · 작업 항목 ID · 명세 경로를 �
 
 ### E. gates — 게이트 인박스
 
-1. `aw gates list` 의 순서표를 그대로 보인다. 감독은 순서를 바꾸지 않는다. 사람이 특정 항목을 먼저 말하면 그 묶음을 먼저 꺼낸다.
+1. C 의 메시지와 `aw health` 의 `FOLLOWUP_MISSING` 을 처리한 뒤 `aw gates list` 의 순서표를 보인다. 감독은 순서를 바꾸지 않는다. 사람이 특정 항목을 먼저 말하면 그 묶음을 먼저 꺼낸다.
 2. `aw gates next` 로 맨 위 묶음 하나와 카드를 보인다.
 3. 묶음의 게이트마다 질문 하나를 사람에게 묻는다. 선택지 2~4개, 권장안을 첫째로 두고 권장 표시를 붙인다([gates.md](references/gates.md#사람에게-묻기)).
-4. 답마다 `aw gates resolve <gate> <답>` 한다. `BUNDLE_DONE=yes` 면 `aw msg reply <qid> "<ANSWER>"` 로 답 한 줄을 보낸다. 이 명령이 게이트가 다 풀린 러너 Task 를 `dispatched` 로 되돌린다. 워커 없는 게이트는 판정 뒤 행동을 한다([gates.md](references/gates.md#판정-뒤-행동)).
+4. `continuation` 은 [후속 작업 판정](references/gates.md#continuation) 순서로 처리한다. 나머지는 답마다 `aw gates resolve <gate> <답>` 한다. `BUNDLE_DONE=yes` 면 `aw msg reply <qid> "<ANSWER>"` 로 답 한 줄을 보낸다. 이 명령이 게이트가 다 풀린 러너 Task 를 `dispatched` 로 되돌린다. 워커 없는 게이트는 판정 뒤 행동을 한다([gates.md](references/gates.md#판정-뒤-행동)).
 5. 묶음의 첫 행동까지 끝나면, 러너가 끝나기를 기다리지 않고 다음 묶음으로 갈지 묻는다.
 
 ### F. health · comments · resume
@@ -80,7 +80,7 @@ description: 감독(L4) 스킬. 요청 · 작업 항목 ID · 명세 경로를 �
 
 1. analyze 가 `DONE` 을 보내면 approval Task 와 게이트를 만든다. 승인을 기다리는 항목은 판단 슬롯을 쓰지 않는다.
 2. approve 면 `aw tracker status <ID> in_progress --role supervisor` 로 상태를 바꾸고, 승인 Task 를 닫고, 실행 러너(`ROUTE: standard`, `APPROVED_PLAN`)를 슬롯과 관계없이 바로 띄운다.
-3. 실행 러너가 `DONE` 을 보내면 security 게이트를 만든다. direct 경로는 그 전에 자동 머지 점검을 한다([merge.md](references/merge.md#자동-머지)).
+3. 실행 러너가 전달과 검증까지 끝내면 security 게이트를 만든다. 승인된 범위가 중간에서 끝났으면 [다음 작업](references/gates.md#continuation)을 연결한다. direct 경로는 security 게이트 전에 자동 머지 점검을 한다([merge.md](references/merge.md#자동-머지)).
 4. security 가 `ok` 면 머지 대기열에 넣고, 충돌 · 뒤처짐이면 정렬 지시를, 아니면 merge 게이트를 만든다([merge.md](references/merge.md#머지-대기열과-머지-전-정렬)).
 5. merge 가 `merged` 면 트래커에서 머지를 확인한 뒤 러너에 `merged` 를 보내고 정리한다.
 

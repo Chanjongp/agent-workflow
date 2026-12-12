@@ -12,7 +12,7 @@ from ._util import emit, emit_json
 
 
 def register(sub) -> None:
-    p = sub.add_parser("health", help="생존 감시 한 번(STALLED · UNGATED_ASK · ANSWER_UNSENT · MERGED_OPEN · CLOSED_OPEN)")
+    p = sub.add_parser("health", help="러너 생존 · 답변 · 후속 작업과 게이트 누락을 확인한다")
     p.add_argument("--json", action="store_true")
     p.add_argument("--watch", action="store_true", help="감시: 처음 보는 발견이 나오면 그 줄과 HEALTH_WATCH=found 를 내고 끝난다")
     p.add_argument("--interval", type=int, help="감시 간격(초, 기본 limits.watch_interval_s)")

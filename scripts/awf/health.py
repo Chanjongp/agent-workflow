@@ -1,4 +1,4 @@
-"""생존 감시(aw health): backend/v1 읽기 연산과 전달물 상태만 읽어 발견 줄을 만든다. 아무것도 고치지 않는다.
+"""생존 감시(aw health): 백엔드 · 작업 항목 실행 상태 · 전달물 상태를 읽고 발견 줄을 만든다.
 
 규칙의 원본은 skills/supervise/references/health.md 와 backend/v1 규칙 10 이다.
 부르는 연산: `run.open_counts` · `task.list` · `gate.list` · `worker.list` · `msg.inbox`(코디네이터 메일함과 워커 메일함).
@@ -11,6 +11,7 @@
 | ANSWER_UNSENT <gate> | 질문 묶음의 게이트가 모두 풀렸는데 답을 보내지 않았다(줄의 ID 는 묶음의 첫 게이트) |
 | MERGED_OPEN <task> | Task 가 다루는 전달물이 머지됐는데 Task 가 열려 있다 |
 | CLOSED_OPEN <task> | Task 가 다루는 전달물이 머지 없이 닫혔는데 Task 가 열려 있다 |
+| FOLLOWUP_MISSING <task> | 작업 항목은 끝나지 않았고 마지막 러너는 종료됐는데 다음 Task 나 pending 게이트가 없다 |
 
 감시(watch): interval 마다 check 를 돌리고, 처음 보는 발견이 나오면 그 줄과 `HEALTH_WATCH=found` 를 내고 끝난다.
 감독은 감시를 백그라운드로 띄우고 턴을 끝낸다. 감시가 끝나면 감독 세션이 깨어난다.
@@ -31,9 +32,9 @@ import time
 from pathlib import Path
 
 from . import backend_base as bb
-from . import fsutil
+from . import fsutil, state
 
-FINDING_KINDS = ("STALLED", "UNGATED_ASK", "ANSWER_UNSENT", "MERGED_OPEN", "CLOSED_OPEN")
+FINDING_KINDS = ("STALLED", "UNGATED_ASK", "ANSWER_UNSENT", "MERGED_OPEN", "CLOSED_OPEN", "FOLLOWUP_MISSING")
 CHANGE_GATE_KINDS = {"security", "merge"}
 DEFAULT_GRACE = {"stall_grace_min": 20, "ask_grace_min": 10}
 
@@ -58,6 +59,41 @@ def _change_of(task: dict, gates: list[dict]) -> tuple[str | None, str | None]:
         if len(words) >= 3 and words[2] != "—":
             return words[2], g["id"]
     return None, None
+
+
+def _missing_followups(prof: dict, tasks: list[dict], pending: list[dict], task_by_id: dict) -> list[dict]:
+    latest = {}
+    covered = {g.get("item") for g in pending}
+    for task in sorted(tasks, key=lambda t: (str(t.get("created_at", "")), t["id"])):
+        item = task.get("item")
+        if task.get("stage") in bb.WORKER_STAGES:
+            latest[item] = task
+            if task.get("status") in bb.OPEN_TASK:
+                covered.add(item)
+        elif task.get("status") == "blocked":
+            result = str(task.get("result") or "").split(" — ", 1)[0]
+            if result in bb.HELD_RESULTS:
+                covered.add(item)
+
+    findings = []
+    for item in state.list_states(prof) if latest else []:
+        if not isinstance(item, dict) or item.get("status") not in ("active", "waiting", "blocked", "failed"):
+            continue
+        key = item.get("key")
+        if not isinstance(key, str) or key in covered or item.get("stage") == "done":
+            continue
+        task = latest.get(key)
+        if task is None or task.get("status") not in bb.FINAL_TASK:
+            continue
+        owner = item.get("owner")
+        if owner is not None:
+            run_key = owner.get("run_key") if isinstance(owner, dict) else None
+            claimed = task_by_id.get(run_key) if isinstance(run_key, str) else None
+            if not claimed or claimed.get("item") != key or claimed.get("status") not in bb.FINAL_TASK:
+                continue
+        findings.append({"kind": "FOLLOWUP_MISSING", "id": task["id"], "item": key, "run": task["run"],
+                         "stage": item.get("stage"), "status": item["status"]})
+    return findings
 
 
 class _Changes:
@@ -171,6 +207,7 @@ def check(prof: dict, backend: bb.BackendBase | None = None) -> dict:
         findings.append({"kind": kind, "id": t["id"], "item": t.get("item"), "run": t.get("run"),
                          "change": change, "gate": gate or "-", "merged_at": st.get("MERGED_AT") or "-"})
 
+    findings.extend(_missing_followups(prof, tasks, pending, task_by_id))
     findings.sort(key=lambda f: FINDING_KINDS.index(f["kind"]))
     return {"findings": findings, "health": "findings" if findings else "ok", "count": len(findings),
             "unchecked": changes.unchecked}

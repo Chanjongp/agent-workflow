@@ -57,6 +57,17 @@ environment · stall · approval · security · merge 게이트는 러너가 아
 4. `aw gates create --item <key> --kind <kind> --question-file <질문 파일> --card-file <카드 파일> --task <task> [--round <n>] [--context <c>]` 로 게이트를 건다. 선택지는 고정 선택지다. environment 는 생긴 자리를 `--context` 로 준다: `intake`(접수) · `align-conflict`(머지 전 정렬 충돌)는 `skip` 이 빠지고, `stage`(검사 게이트 · verify, 기본)는 셋 다 나온다.
 5. 판정 뒤 다음 일을 만든 다음 담는 Task 를 `completed` 로 닫는다(backend/v1 규칙 11).
 
+### continuation
+
+러너가 맡은 범위만 끝냈고 다음 작업에 사람의 승인이나 입력이 필요하면 이 게이트를 쓴다. 마지막 보고의 완료 범위와 다음 작업을 카드에 적는다. 기존 보고에 근거가 부족하면 먼저 확인할 범위를 묻는다.
+
+1. 같은 항목의 열린 후속 Task 와 pending 게이트를 확인한다. 이미 있으면 그 일을 잇는다. 감독 승인 범위 안에서 할 수 있는 단계는 정상 경로로 바로 잇는다.
+2. 승인이나 입력이 남으면 `aw gates create --item <key> --kind continuation --stage <다음 단계> --run <run> --question-file <파일> --card-file <파일> --op-key <같은 보고에 고정한 키>` 를 부른다. 질문에는 할 일과 승인 범위를 한 줄로 적는다. 카드의 근거에는 완료 메시지나 보고 위치를 넣는다.
+3. `gates` 에서 실제 행동을 선택지로 보여 준다. `proceed` 는 카드에 적은 작업을 잇는다. 추가 입력이 필요하면 입력과 권한을 먼저 확인한다. 그 범위의 후속 Task 가 생겼거나 결과가 확인되면 `aw gates resolve <gate> proceed` 한다.
+4. `defer` 는 이번 호출에서 그 항목을 넘긴다. 게이트는 pending 으로 두고 다음 호출에서 다시 보여 준다.
+
+프로젝트의 별도 출고나 환경 검증 절차가 있으면 그 절차를 따른다. 보안·머지 판정은 기존 게이트로 받는다. 인계 또는 장애 뒤에는 실제 후속 Task 와 결과부터 확인하고 이어서 처리한다. 뒷일을 만들기 전에 사용자가 백엔드에서 직접 판정했다면 같은 보고의 resolved 게이트를 먼저 본다. `proceed` 는 기록된 범위로 잇고, `defer` 는 그 판정 ID 를 포함한 새 `--op-key` 로 다시 인박스에 넣는다.
+
 ## 사람에게 묻기
 
 게이트 인박스는 사람이 정해 둔 때에 게이트를 몰아서 판정하는 입구다. 순위 · 묶음 · 보이는 꼴은 gate/v1 게이트 인박스 절이 정하고, `aw gates list` · `aw gates next` 가 계산한다.
@@ -109,8 +120,9 @@ environment · stall · approval · security · merge 게이트는 러너가 아
 | 첫 줄 | 감독 행동 |
 | --- | --- |
 | `DONE`(analyze) · `DONE plan` | approval Task · 게이트를 만든다. 이 항목은 판단 슬롯에서 빠지므로 빈자리를 본다 |
-| `DONE`(run) | security Task · 게이트를 만든다. 카드 `evidence` = `CHANGE` 위치 · 검증 기록 위치 |
-| `DONE`(direct) | 자동 머지 점검을 먼저 한다. 어긋나면 security 게이트로 간다([merge.md](merge.md#자동-머지)) |
+| `DONE`(run, 전달 · 검증 완료) | security Task · 게이트를 만든다. 카드 `evidence` = `CHANGE` 위치 · 검증 기록 위치 |
+| `DONE`(direct, 전달 · 검증 완료) | 자동 머지 점검을 먼저 한다. 어긋나면 security 게이트로 간다([merge.md](merge.md#자동-머지)) |
+| 중간 범위 완료 보고 | 보고에서 끝낸 단계와 다음 일을 확인한다. 승인 범위 안의 작업은 바로 잇고, 추가 승인이나 입력이 필요하면 [continuation](#continuation) 게이트를 만든다 |
 | `DONE comments` · `DONE fix` | 코드가 바뀌었으므로 security 부터 다시 한다(`--round` + 1). 열린 merge Task 는 닫는다. 정렬 대기 중인 merge Task 가 있으면 대기 풀기를 한다 |
 | `DONE rebase` | `RANGE_DIFF=same` 이면 merge 게이트, `changed` 면 security 부터 다시 |
 | `DONE merged` · `DONE closed` | [merge.md](merge.md#머지-확인-뒤-정리) |

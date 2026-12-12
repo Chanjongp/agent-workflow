@@ -31,9 +31,9 @@ GATE_STAGES = {"approval", "security", "merge", "stall", "environment", "gate"}
 TASK_STATUSES = {"pending", "ready", "dispatched", "blocked", "completed", "failed"}
 OPEN_TASK = {"pending", "ready", "dispatched", "blocked"}
 FINAL_TASK = {"completed", "failed"}
-WORKERLESS_KINDS = {"approval", "security", "merge", "stall", "environment"}
+WORKERLESS_KINDS = {"approval", "continuation", "security", "merge", "stall", "environment"}
 HUMAN_CHECK = {"approval", "security", "merge"}
-NO_SLOT_KINDS = {"verify-skip", "approval", "security", "merge"}
+NO_SLOT_KINDS = {"verify-skip", "approval", "continuation", "security", "merge"}
 # 예외(exempt) 항목이라도 pending 이면 슬롯을 쓰는 판단 게이트(gate/v1 게이트 종류 표)
 JUDGMENT_KINDS = {"decision", "input", "review", "design"}
 # 사람이 일부러 막아 둔 Task 의 result 코드. 답을 보내도 dispatched 로 되돌리지 않는다

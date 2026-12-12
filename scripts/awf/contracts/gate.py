@@ -23,11 +23,12 @@ WORKER_KINDS = {
     "decision": "D", "input": "Q", "review": "R", "design": "DESIGN",
     "verify-skip": "Q", "rollback-limit": "Q", "align-conflict": "Q", "handoff-limit": "Q",
 }
-SUPERVISOR_KINDS = {"environment", "stall", "approval", "security", "merge"}
+SUPERVISOR_KINDS = {"environment", "stall", "approval", "continuation", "security", "merge"}
 RESERVED_KINDS = {"ui-pick", "ui-capture"}
 KINDS = set(WORKER_KINDS) | SUPERVISOR_KINDS
 FIXED_OPTIONS = {
     "approval": ["approve", "revise-plan", "hold"],
+    "continuation": ["proceed", "defer"],
     "environment": ["fix-myself", "skip", "abort"],
     "verify-skip": ["skip", "run"],
     "stall": ["relaunch", "inspect", "abort"],
@@ -116,6 +117,8 @@ def validate_record(data) -> list[str]:
         except ValueError:
             errors.append(f"due {due} 는 있는 날짜가 아니다")
     card = data.get("card")
+    if kind == "continuation" and not card:
+        errors.append("continuation 게이트에는 다음 작업의 범위와 근거를 담은 card 가 있어야 한다")
     if isinstance(card, str):
         errors += [f"card: {e}" for e in validate_card(card)]
         head = _card_stage(card)

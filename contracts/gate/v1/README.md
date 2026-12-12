@@ -12,7 +12,7 @@
 게이트는 레코드와 카드 두 부분으로 이루어진다.
 
 1. 레코드: JSON 객체 하나. 감독이 만들고 오케스트레이터 어댑터(`backend/v1`)가 저장한다. 저장 위치는 어댑터가 정한다. inline 어댑터는 `state_dir` 아래 파일에 둔다.
-2. 카드: 텍스트 몇 줄. 러너가 질문마다 쓰고 감독이 레코드의 `card` 칸에 고치지 않고 넣는다. 워커가 없는 게이트(environment · stall · approval · security · merge)는 감독이 카드를 쓴다.
+2. 카드: 텍스트 몇 줄. 러너가 질문마다 쓰고 감독이 레코드의 `card` 칸에 고치지 않고 넣는다. 워커가 없는 게이트(environment · stall · approval · continuation · security · merge)는 감독이 카드를 쓴다.
 
 레코드:
 
@@ -57,7 +57,7 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
 | 키 | 필수 | 값 | 규칙 |
 | --- | --- | --- | --- |
 | `id` | 필수 | 게이트 ID | 어댑터가 정한다. inline 은 `gate-NNNN` |
-| `kind` | 필수 | 게이트 종류 13개 | 아래 게이트 종류 표. `ui-pick` · `ui-capture` 는 v2 예약이라 v1 검증기가 거부한다 |
+| `kind` | 필수 | 게이트 종류 | 아래 게이트 종류 표. `ui-pick` · `ui-capture` 는 v2 예약이라 v1 검증기가 거부한다 |
 | `source` | 필수 | `worker` · `supervisor` | kind 가 정한다. 다르면 위반이다 |
 | `item` | 필수 | 작업 항목 키 | `state/v1` 의 `key` 와 같은 값 |
 | `stage` | 필수 | `state/v1` 의 단계 값 | 질문이 나온 단계. approval · security · merge 게이트는 kind 와 같은 값이다 |
@@ -68,7 +68,7 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
 | `options` | 필수 | 문자열 2~4개 | 순서가 번호다(첫째가 1). 고정 선택지 종류는 표와 똑같아야 한다. 워커 질문은 워커가 준 선택지를 그대로 쓴다 |
 | `recommend` | worker 필수 | 1~선택지 수 | 권장 번호 |
 | `outcomes` | 선택 | 문자열 목록 | 선택지별 결과. 선택지마다 하나 |
-| `card` | 선택 | 카드 텍스트 또는 null | 없으면 인박스는 `card: missing` 으로 보이고 질문만으로 판정한다 |
+| `card` | continuation 필수 · 나머지 선택 | 카드 텍스트 또는 null | 없으면 인박스는 `card: missing` 으로 보이고 질문만으로 판정한다 |
 | `due` | 선택 | `YYYY-MM-DD` 또는 null | 작업 항목의 기한을 이어 붙인다 |
 | `round` | 선택 | 1 이상 정수 | 같은 항목의 approval · security 게이트를 다시 만든 회차 |
 | `context` | 선택 | `intake` · `stage` · `align-conflict` | environment 게이트에만 쓴다. 게이트가 생긴 자리다: 접수 때 작업 공간 준비 실패(`intake`), 단계 안의 환경 문제(`stage`, 없으면 이 값), 머지 전 정렬 충돌을 사람이 풀기로 함(`align-conflict`). 고정 선택지가 이 값으로 정해진다(아래) |
@@ -112,6 +112,7 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
 | `environment` | supervisor | — | `fix-myself` · `skip` · `abort`. `context` 가 `intake` · `align-conflict` 면 `fix-myself` · `abort` | 1 | 쓴다 |
 | `stall` | supervisor | — | `relaunch` · `inspect` · `abort` | 1 | 쓴다 |
 | `approval` | supervisor | — | `approve` · `revise-plan` · `hold` | 2 | 쓰지 않는다 |
+| `continuation` | supervisor | — | `proceed` · `defer` | 2 | 쓰지 않는다 |
 | `security` | supervisor | — | `ok` · `needs-fix` · `escalate` | 2 | 쓰지 않는다 |
 | `merge` | supervisor | — | `merged` · `hold` · `apply-review` · `align` | 2 | 쓰지 않는다 |
 | `ui-pick` · `ui-capture` | — | — | — | — | v2 예약 |
@@ -128,6 +129,8 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
 | `approval` | `approve` | 감독이 트래커 상태를 진행 중으로 바꾸고 러너를 띄운다(판단 슬롯과 관계없이) |
 | | `revise-plan` | 감독이 사람 글을 붙여 analyze 에 계획 수정을 보낸다. analyze 가 다시 끝나면 `round` + 1 로 approval 게이트를 다시 만든다 |
 | | `hold` | 항목을 대기로 두고 사유를 남긴다. 작업 공간은 남긴다 |
+| `continuation` | `proceed` | 카드에 적은 다음 작업을 잇는다. 필요한 입력이나 승인 범위를 먼저 확정한다. 후속 Task 또는 결과를 확인하고 게이트를 푼다 |
+| | `defer` | 이번 인박스에서 넘긴다. 게이트를 pending 으로 두고 다음 호출 때 다시 보인다 |
 | `security` | `ok` | 감독이 전달물의 머지 가능 상태를 본다. 충돌 · 뒤처짐이면 러너에 `align` 을, 아니면 merge 게이트를 만든다 |
 | | `needs-fix` | 감독이 사람 글을 붙여 러너에 `security-fix` 를 보낸다. 러너가 끝나면 `round` + 1 로 security 게이트를 다시 만든다 |
 | | `escalate` | 감독이 항목을 `blocked` 로 두고 `security.escalation` 안내만 사람에게 보인다. 감독은 외부 채널에 쓰지 않는다 |
@@ -157,6 +160,7 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
 | `review` | 질문 한 줄 = 결정 줄의 질문 칸 그대로(`[class/severity] <path>:<line> — <요약>`) |
 | `design` | 근거 = 결정 줄의 근거 칸 그대로(`<근거> → <다음 명령>`) |
 | `approval` | `approval <item> <제목> — 계획 <위치> 을 읽고 구현 착수를 판정해 주세요.` |
+| `continuation` | `continuation <item> <다음 작업과 범위> — 이어갈지 판정해 주세요.`. `stage` 에는 다음 작업의 단계를 쓴다 |
 | `security` | `security <item> <전달물> — 전달물 본문의 보안 분류와 변경 내용을 확인해 주세요. 점검 항목: <security.checklist>.` |
 | `merge` | `merge <item> <전달물> — CI · 리뷰 · 보안 확인을 통과했습니다. <merge.method> 로 머지한 뒤 판정해 주세요.` |
 | `environment` | `environment <item> <stage> — <막힌 이유 한 줄>. 사람이 풀어야 이어 갑니다.` |
@@ -172,6 +176,7 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
 | kind | `done` | `why_ask` | `evidence` | `rollbacks` |
 | --- | --- | --- | --- | --- |
 | `approval` | 항목 제목 · AC 개수 · 계획 한 줄 요약(analyze 보고의 `NEXT_INPUT`) | 구현 착수는 사람이 승인한다 | 작업 항목 위치 · 계획 기록 위치 | `plan=<계획 수정 회차>` · handoff n |
+| `continuation` | 마지막 완료 보고에서 검증된 범위 | 카드의 다음 작업에 필요한 승인 또는 입력 | 완료 보고나 검증 기록 위치 | 러너 보고의 되돌림 회차 |
 | `security` | 러너 완료 보고의 전달물 요약 | 사람만 판정한다 | 전달물 위치 · 검증 기록 위치 | 러너 보고의 되돌림 회차 |
 | `merge` | 보안 확인 통과 + CI 상태 | 머지는 사람이 한다 | 전달물 위치 | security 게이트와 같다 |
 | `environment` | 러너의 `BLOCKED` 보고 첫 두 줄 | 되돌려도 풀리지 않는다 | 보고의 `NEXT_INPUT` | `retry=<재시도 횟수>` |
@@ -197,7 +202,7 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
 | --- | --- | --- |
 | 0 | `due_soon` | `due` 가 있고 `due ≤ 오늘 + gates.due_soon_days`(지난 기한 포함). 오늘은 `time.zone` 기준 |
 | 1 | `worker_waiting` | `source` 가 worker 이거나 kind 가 `environment` · `stall` |
-| 2 | `human_check` | kind 가 `approval` · `security` · `merge` |
+| 2 | `human_check` | kind 가 `approval` · `continuation` · `security` · `merge` |
 
 - 위 표에서 처음 맞는 순위를 쓴다.
 - 같은 순위 안에서는 `due` 가 이른 것(없으면 뒤), 다음은 `created_at` 이 이른 것이 앞이다.

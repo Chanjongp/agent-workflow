@@ -8,7 +8,7 @@ from unittest import mock
 
 from test_backend_inline import AW, APPROVAL, D1, BackendTestBase
 
-from awf import health
+from awf import health, state
 from awf.tracker_local import LocalTracker
 
 
@@ -67,6 +67,53 @@ class HealthTest(BackendTestBase):
         self.assertEqual(out["findings"][0]["merged_at"], "2026-12-09T09:00:00+09:00")
         self.b.task_update(sec, status="completed", result="merged")
         self.assertEqual(self.kinds(health.check(self.prof, self.b)), [("CLOSED_OPEN", merge_task)])
+
+    def test_finished_runner_without_next_task_or_gate(self):
+        item = "W-0012"
+        task, _ = self.started_task(item=item)
+        state.init(self.prof, item, "standard", run_key=task)
+        state.set_values(self.prof, item, [("stage", "checks"), ("status", "waiting")], run_key=task)
+        self.b.msg_worker_done("DONE\n", task=task)
+        # 감독이 보고를 이미 읽었고 이 Run 에 열린 Task 가 없어도 찾는다.
+        self.b.msg_inbox(run=self.run, to="coordinator", mark_handled=True)
+        out = health.check(self.prof, self.b)
+        self.assertEqual(self.kinds(out), [("FOLLOWUP_MISSING", task)])
+        self.assertEqual((out["findings"][0]["item"], out["findings"][0]["stage"]), (item, "checks"))
+
+        card = (f"STAGE: ship {item}\nCARD done | 검사 통과\nCARD why_ask | 출고 승인 필요\n"
+                "CARD evidence | msg-0010\nCARD rollbacks | 0 · handoff 0")
+        row = self.b.build_gates(item=item, kind="continuation", text="검사를 마친 변경을 출고할까요?",
+                                 stage="ship", card=card)[0]
+        gate = self.b.gate_create(row, op_key=f"continuation:{task}")["GATE"]
+        self.assertEqual(self.b.gate_create(row, op_key=f"continuation:{task}")["GATE"], gate)
+        self.assertEqual(self.b.gate_list()[0]["options"], ["proceed", "defer"])
+        self.assertEqual(self.b.slots()["USED"], 0)
+        self.assertEqual(self.kinds(health.check(self.prof, self.b)), [])
+
+        self.started_task(item=item)
+        self.assertEqual(self.b.gate_resolve(gate, "1")["ANSWER"], "proceed")
+        self.assertEqual(self.kinds(health.check(self.prof, self.b)), [])
+
+    def test_finished_item_and_separate_runner_do_not_need_followup(self):
+        for item in ("W-0008", "W-0009"):
+            task, _ = self.started_task(item=item)
+            self.b.msg_worker_done("DONE plan\n", task=task)
+            if item == "W-0008":
+                state.init(self.prof, item, "standard", run_key=task)
+                state.done(self.prof, item, run_key=task)
+            else:
+                state.init(self.prof, item, "standard", run_key="manual")
+        self.assertEqual(self.kinds(health.check(self.prof, self.b)), [])
+
+    def test_prepared_approval_without_gate_is_found_until_held(self):
+        item = "W-0013"
+        task, _ = self.started_task(item=item, stage="analyze")
+        state.init(self.prof, item, "standard", run_key=task)
+        self.b.msg_worker_done("DONE plan\n", task=task)
+        approval = self.b.task_create(item=item, stage="approval")["TASK"]
+        self.assertEqual(self.kinds(health.check(self.prof, self.b)), [("FOLLOWUP_MISSING", task)])
+        self.b.task_update(approval, result="hold — 다음 검토까지 보류")
+        self.assertEqual(self.kinds(health.check(self.prof, self.b)), [])
 
     def test_cli_lines_and_json(self):
         task, _ = self.started_task()

@@ -11,7 +11,7 @@
   "properties": {
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"},
     "kind": {"enum": ["decision", "input", "review", "design", "verify-skip", "rollback-limit", "align-conflict", "handoff-limit",
-                      "environment", "stall", "approval", "security", "merge", "ui-pick", "ui-capture"]},
+                      "environment", "stall", "approval", "continuation", "security", "merge", "ui-pick", "ui-capture"]},
     "source": {"enum": ["worker", "supervisor"]},
     "item": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"},
     "stage": {"enum": ["intake", "analyze", "approval", "workspace", "implement", "checks", "ship", "verify", "security", "align", "merge", "done"]},
