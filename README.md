@@ -123,7 +123,7 @@ python3.13 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" a
 python3.13 scripts/aw.py --profile "$project_dir/.agent-workflow/profile.toml" profile check
 ```
 
-위 명령 대신 `setup-project` 스킬에 맡길 수 있다. 에이전트에게 [skills/setup-project/SKILL.md](skills/setup-project/SKILL.md) 를 따라 대상 프로젝트를 연결하라고 하면, 준비물 확인 · profile 초안(사람이 확인한 것만 쓴다) · 링크 · 역할 정의 생성 · 검사를 차례로 한다. 한 번 연결한 프로젝트에서는 `setup-project update` 로 체크아웃의 태그를 바꾼 뒤 링크와 역할 정의를 다시 맞춘다.
+위 명령 대신 `setup-project` 스킬에 맡길 수 있다. 에이전트에게 [skills/setup-project/SKILL.md](skills/setup-project/SKILL.md) 를 따라 대상 프로젝트를 연결하라고 하면, 준비물 확인 · profile 초안(사람이 확인한 것만 쓴다) · 링크 · 역할 정의 생성 · 검사를 차례로 한다. Orca 보드도 사용하려면 `setup-project board <프로젝트 경로>` 를 요청한다. 보드 설치와 profile 설정, 명령 팔레트에서 여는 방법을 안내한다. 한 번 연결한 프로젝트에서는 `setup-project update` 로 체크아웃의 태그를 바꾼 뒤 링크와 역할 정의를 다시 맞춘다.
 
 그다음 대상 프로젝트에서 Claude Code 를 열고 `supervise` 스킬로 요청을 넘긴다. 작업 항목 하나만 돌릴 때는 `run-item` 스킬을 쓴다.
 
