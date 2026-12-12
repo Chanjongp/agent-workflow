@@ -4,5 +4,5 @@ STAGE: verify
 ARTIFACTS: none
 CHECKS: none
 WRITES: none
-NOT_DONE: 로그인 계정 someone@corp-mail.co.kr 이 잠겨 있다
+NOT_DONE: 로그인 계정 someone@mail.invalid 이 잠겨 있다
 NEXT_INPUT: 계정 잠김 해제 — 사람
