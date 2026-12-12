@@ -86,6 +86,12 @@ Python 3.13(최소 3.11)과 Git이 필요하다. 설치 방식은 두 가지다(
 | 런타임 플러그인 | 런타임 하나를 쓰는 사람 | `agent-workflow:supervise` 꼴 |
 | 체크아웃 하나 + 프로젝트 링크 | 런타임 둘을 같이 쓰는 사람, 이 저장소를 고치는 사람 | `supervise` 꼴 |
 
+### 기존 워크플로 이관
+
+[migrate-workflow](skills/migrate-workflow/SKILL.md)는 일하는 방식과 그동안 쌓인 프로젝트 지식을 함께 옮긴다. 세션 대화, 서브에이전트의 보고, 기존 스킬, 코드 이력을 대조해 [명세와 ADR·CIR 초안을 재구성](skills/migrate-workflow/references/reconstruct.md)한다. 이미 연결한 프로젝트에서는 현재 설정과 다른 부분만 제안한다.
+
+예를 들어 `migrate-workflow로 작업 감독 스킬과 관련 세션을 이관해 줘. 검증 순서를 유지할 수 있는지 확인하고, 설계 결정과 변경 의도는 초안까지만 복원해 줘.`라고 요청한다. 플러그인에서는 `agent-workflow:migrate-workflow`로 부른다.
+
 ### 런타임 플러그인
 
 GitHub 저장소(또는 복제한 폴더 경로)를 마켓플레이스로 등록하고 설치한다. Codex 플러그인은 모든 프로젝트에 적용된다.
@@ -139,7 +145,7 @@ CI 는 같은 검사와 호환성 테스트를 Python 3.11 · 3.12 · 3.13 에�
 | 폴더 | 담는 것 |
 | --- | --- |
 | `contracts/` | 계약 문서 · 정상/위반 예시 · schema |
-| `skills/` | 계층 스킬 11개와 설치 스킬 `setup-project`(Agent Skills 형식) |
+| `skills/` | 계층 스킬 11개와 설치 · 이관 스킬 `setup-project` · `migrate-workflow`(Agent Skills 형식) |
 | `roles/` | 단계 역할 정의 5개(런타임 중립) |
 | `adapters/` | 오케스트레이터 · 런타임 · 트래커 · 설계 원본 어댑터 |
 | `styles/` | style pack(`ko-ste-lite` 기본, `plain-en`) |

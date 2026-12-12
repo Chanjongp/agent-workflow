@@ -1,0 +1,3 @@
+interface:
+  display_name: "워크플로 이관"
+  short_description: "작업 방식을 이관하고 세션과 코드에서 명세와 ADR·CIR 초안을 복원"
