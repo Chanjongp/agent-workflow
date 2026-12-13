@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import json
 
-from .. import board_decisions
+from .. import board_decisions, progress
 from ..backend_base import BackendError
 from ..contracts import gate as gate_contract
 from ._ops import add_session, backend, op, read_text
-from ._util import emit, emit_json
+from ._util import emit, emit_json, guarded, load_profile
 
 RANK_NAMES = {0: "0 due_soon", 1: "1 worker_waiting", 2: "2 human_check"}
 
@@ -51,6 +51,20 @@ def register(sub) -> None:
     add_session(o)
     o.set_defaults(func=op(run_list))
 
+    o = ops.add_parser("history", help="실제 게이트와 자동 · 위임 판정을 함께 읽는다")
+    o.add_argument("key")
+    o.add_argument("--run")
+    o.set_defaults(func=guarded(run_history))
+
+    o = ops.add_parser("delegated", help="사전 위임받은 권장안의 근거만 기록한다")
+    o.add_argument("key")
+    o.add_argument("file")
+    o.add_argument("--question-id", required=True)
+    o.add_argument("--basis-file", required=True)
+    o.add_argument("--round", type=int, default=1)
+    o.add_argument("--run-key")
+    o.set_defaults(func=guarded(run_delegated))
+
     o = ops.add_parser("next", help="맨 위 묶음과 카드")
     o.add_argument("--run")
     o.add_argument("--all-runs", action="store_true")
@@ -86,6 +100,17 @@ def register(sub) -> None:
     o.add_argument("--from", dest="from_run", required=True)
     add_session(o)
     o.set_defaults(func=op(run_move))
+
+
+def run_history(args):
+    emit_json(progress.snapshot(backend(args), args.key, args.run)["history"])
+    return 0
+
+
+def run_delegated(args):
+    emit(RECORDED=progress.delegated(load_profile(args), args.key, read_text(args.file),
+                                    args.question_id, read_text(args.basis_file), args.round, args.run_key))
+    return 0
 
 
 def run_create(args) -> int:

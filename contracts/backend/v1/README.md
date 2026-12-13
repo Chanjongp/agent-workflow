@@ -234,7 +234,7 @@ gate/v1 레코드 전체에 백엔드 연결 필드 `run` 하나를 더한다.
 | `msg.reply` | ○ | L4 | `thread`(질문 ID) · `body` | `MSG`, 선택 `TASK` · `TASK_STATUS` | 질문에 답한다. 답 본문은 decision/v1 답 줄(`D-1: 2 / D-2: 1`)이다. 백엔드가 게이트에 `answered_at` 을 저장할 수 있으면 `qid` 가 `thread` 인 게이트 모두에 채운다. 게이트로 `blocked` 가 된 워커 Task 의 pending 게이트가 모두 풀렸으면 Task 를 `dispatched` 로 되돌린다. 백엔드가 하지 못하면 감독이 `task.update` 로 되돌린다 | `3 inactive`: 워커가 끝났다. 감독은 멈춤과 같이 다시 띄우고, 판정을 되돌림 입력으로 넣는다 |
 | `msg.send` | ○ | L4 | `to`(워커 ID) · `subject` · `body` | `MSG` | 후속 메시지를 보낸다(dispatch/v1 후속 메시지) | `3 waiting-reply`: 그 워커가 답을 기다린다. 판정 답 말고는 보내지 않는다. `3 inactive`: 워커가 끝났다. 감독은 같은 항목 · `stage` 의 새 Task 를 옛 `spec` 으로 만들고 `worker.start` 한 뒤 새 워커로 보낸다. 러너는 시작할 때 자기 앞 메시지를 먼저 읽는다 |
 | `msg.inbox` | ○ | L4 · 생존 감시 | 선택 `run` · `to`(`coordinator` 기본 · 워커 ID) · `include_handled`(`true` 기본) · `mark_handled`(`false` 기본) · `since` · `limit` | JSON 배열(메시지 레코드), 오래된 것부터 | 메시지를 읽는다 | `1`: 읽지 못했다. 이 결과로 질문이 없다고 판단하지 않는다 |
-| `msg.worker_done` | ○ | 워커(러너) | `outcome` · `body`, 선택 `from` | `MSG` | 끝 보고를 보내고 워커를 끝낸다. `outcome` 은 본문 첫 줄이 `DONE` · `DESIGN` · `HANDOFF` 면 `succeeded`, `BLOCKED` · `FAILED` 면 `failed` 다. 백엔드는 Task 를 `completed` · `failed` 로 바꿀 수 있다 | `1`: 같은 본문으로 다시 부른다. 백엔드가 `result` 를 채우지 못하면 감독이 `task.update` 로 채운다 |
+| `msg.worker_done` | ○ | 워커(러너) | `outcome` · `body`, 선택 `from` | `MSG` | 끝 보고를 보내고 워커를 끝낸다. `outcome` 은 본문 첫 줄이 `DONE` · `DESIGN` · `HANDOFF` 면 `succeeded`, `BLOCKED` · `FAILED` 면 `failed` 다. 백엔드는 Task 를 `completed` · `failed` 로 바꿀 수 있다 | `1`: 같은 워커와 본문으로 다시 부른다. `done-unknown`이면 기존 수신 기록을 대조한다. 백엔드가 `result` 를 채우지 못하면 감독이 `task.update` 로 채운다 |
 
 ### 게이트
 

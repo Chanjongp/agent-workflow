@@ -65,7 +65,7 @@ if text == "missing session":
 print(json.dumps({{"type": "thread.started", "thread_id": "{SESSION}"}}))
 if text == "fail":
     sys.exit(8)
-print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 126, "cached_input_tokens": 125}}}}))
+print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 126, "cached_input_tokens": 125, "output_tokens": 8}}}}))
 Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="utf-8")
 """, encoding="utf-8")
         path.chmod(0o755)
@@ -90,6 +90,43 @@ Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="u
         self.assertEqual(json.loads(actual)["hooks"]["PreToolUse"][0], hooks["hooks"]["PreToolUse"][0])
         self.assertIn("RESTART=no", self.generate())
         self.assertEqual((folder / "hooks.json").read_text(encoding="utf-8"), actual)
+
+    def test_capture_uses_last_cumulative_count_once(self):
+        transcript = self.root / "sample.jsonl"
+        def event(kind, second, **extra):
+            return {"type": "event_msg", "timestamp": f"2026-12-09T00:00:0{second}Z",
+                    "payload": {"type": kind, **extra}}
+        rows = [{"type": "session_meta", "payload": {"id": SESSION}}, event("task_started", 1),
+                event("token_count", 2, info={"total_token_usage": {"input_tokens": 20}}),
+                event("token_count", 3, info={"total_token_usage": {
+                    "input_tokens": 40, "cached_input_tokens": 9, "output_tokens": 7}}),
+                event("task_complete", 4)]
+        transcript.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        for _ in range(2):
+            out = json.loads(self.aw("usage", "W-0001", "--capture", "L3", "--transcript", str(transcript), "--rework"))
+            self.assertEqual(out["sessions"], 1)
+            self.assertEqual(out["layers"]["L3"]["rework"]["uncached"], 31)
+            self.assertEqual(out["total"]["duration_ms"], 3000)
+            self.assertNotIn(SESSION, str(out))
+        partial = json.loads(self.aw("usage", "W-0002", "--capture", "L4", "--transcript", str(transcript),
+                                     "--since", "2026-12-09T00:00:02.5Z", "--until", "2026-12-09T00:00:03.5Z"))
+        self.assertEqual(partial["total"]["input"], 20)
+        self.assertEqual(partial["total"]["duration_ms"], 1000)
+
+    def test_external_profile_uses_workspace_role_before_launch(self):
+        self.fake_codex()
+        self.generate()
+        outside = self.root / "experiment" / "profile.toml"
+        outside.parent.mkdir()
+        outside.write_text(self.profile.read_text())
+        self.env["AW_PROFILE"] = str(outside)
+        args = ("--role", "review", "--workspace", str(self.project))
+        result = self.aw("runtime", "check_role", *args, cwd=self.root)
+        self.assertIn(f"DEFINITION={self.project}/.codex/agents/aw-review.toml", result)
+        self.assertFalse((self.root / "calls.jsonl").exists())
+        self.assertIn("SESSION=", self.aw("runtime", "spawn_role", *args, "--instance", "review-1",
+                                         "--input", "review", cwd=self.root))
+        self.assertEqual(json.loads((self.root / "calls.jsonl").read_text())["profile"], str(outside))
 
     def test_spawn_and_resume_use_one_session_in_linked_workspace(self):
         self.fake_codex()
@@ -122,6 +159,11 @@ Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="u
         self.assertEqual(resumed["RESUMED"], "yes")
         self.assertEqual(Path(resumed["OUTPUT"]).read_text(encoding="utf-8"), followup.read_text(encoding="utf-8"))
         self.assertNotEqual(resumed["OUTPUT"], spawned["OUTPUT"])
+        totals = json.loads(self.aw("usage", "W-0001"))
+        self.assertEqual(totals["sessions"], 1)
+        self.assertEqual(totals["total"]["uncached"], 2)
+        self.assertEqual(totals["layers"]["L3a"]["output"], 16)
+        self.assertEqual(totals["total"]["calls"], 2)
         start, resume = [json.loads(line) for line in (self.root / "calls.jsonl").read_text().splitlines()]
         self.assertIn("--model=sample-deep", start["args"])
         self.assertIn('model_reasoning_effort="high"', resume["args"])
@@ -134,6 +176,16 @@ Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="u
         self.assertIn("REASON=codex-session-missing", self.aw(
             "runtime", "resume_role", "--instance", "implement-w-0001-1", "--message", "missing session"))
         self.assertIn("RESUMED=no", self.aw("runtime", "resume_role", "--instance", "missing", "--message", "x"))
+
+    def test_headless_rework_is_separate_from_normal_calls(self):
+        self.fake_codex()
+        command = ("runtime", "headless_run", "--workspace", str(self.project), "--out-dir", str(self.root),
+                   "--key", "W-0001", "--layer", "L3a", "--prompt", "review")
+        self.aw(*command)
+        self.aw(*command, "--rework", "--resume", SESSION)
+        layer = json.loads(self.aw("usage", "W-0001"))["layers"]["L3a"]
+        self.assertEqual((layer["sessions"], layer["calls"], layer["rework"]["calls"]), (1, 2, 1))
+        self.assertEqual((layer["output"], layer["rework"]["output"]), (16, 8))
 
     def test_headless_failure_does_not_reuse_the_previous_output(self):
         self.fake_codex()

@@ -35,7 +35,7 @@ L3a 단계 역할과 같은 계층의 설정이다. 개인 파일(`profile.local
 5. 돌린다.
 
    ```sh
-   aw runtime headless_run --runtime <rt> --workspace <WORKSPACE> --prompt @<work_dir>/change-review/prompt-<n>.md \
+   aw runtime headless_run --key <ITEM> --layer L3a --runtime <rt> --workspace <WORKSPACE> --prompt @<work_dir>/change-review/prompt-<n>.md \
      --model <모델> --effort <effort> --name change-review-<n> --out-dir <work_dir>/change-review
    ```
 

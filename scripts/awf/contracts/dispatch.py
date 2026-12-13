@@ -37,7 +37,7 @@ STATUS_WORDS = ("DONE", "BLOCKED", "FAILED", "DESIGN", "HANDOFF")
 DONE_KINDS = {"plan", "comments", "fix", "rebase", "merged", "closed"}
 BLOCKED_KINDS = {"environment", "route-switch", "align-conflict"}
 REPORT_KEYS = ["HEAD", "CHANGE", "VERIFIED", "RANGE_DIFF", "CONFLICTS", "WORKTREE_CLEAN", "DETACHED",
-               "FOLLOWUPS", "LEDGER", "REASON", "CONTEXT_PCT"]
+               "CHANGE_REVIEW", "FOLLOWUPS", "LEDGER", "REASON", "CONTEXT_PCT"]
 REPORT_VALUE_RE = {
     "HEAD": re.compile(r"^[0-9a-f]{7,40}$"),
     "CHANGE": re.compile(r"^\S+$"),
@@ -46,6 +46,7 @@ REPORT_VALUE_RE = {
     "CONFLICTS": re.compile(r"^(?:none|\S+(?:, \S+)*)$"),
     "WORKTREE_CLEAN": re.compile(r"^(?:yes|no(?: — .+)?)$"),
     "DETACHED": re.compile(r"^(?:[0-9a-f]{7,40}|no — .+)$"),
+    "CHANGE_REVIEW": re.compile(r"^(?:(?!n/a )\S+ major=[0-9]{1,9}|n/a — \S.*)$"),
     "FOLLOWUPS": re.compile(r"^[0-9]+(?: — .+)?$"),
     "LEDGER": re.compile(r"^\S+$"),
     "REASON": re.compile(r"^\S.*$"),
@@ -220,6 +221,8 @@ def validate_report(lines: list[str]) -> list[str]:
         elif key not in REPORT_VALUE_RE:
             errors.append(f"모르는 키 {key}")
 
+    if "CHANGE_REVIEW" in values and head != "DONE":
+        errors.append("CHANGE_REVIEW 는 실행 DONE 에만 쓴다")
     stage = ""
     if block is not None:
         errors += [f"역할 보고 블록: {e}" for e in stage_report.validate(block)]
@@ -234,6 +237,8 @@ def validate_report(lines: list[str]) -> list[str]:
                 errors.append(f"DONE {rest} 는 {k}= 줄이 있어야 한다")
         if rest in ("", "plan") and block is None:
             errors.append(f"DONE{' ' + rest if rest else ''} 은 마지막 역할 보고 블록(STATUS: …)을 싣는다")
+        if "CHANGE_REVIEW" in values and stage not in ("ship", "verify"):
+            errors.append("CHANGE_REVIEW 는 ship · verify 보고에만 쓴다")
         if rest == "" and stage in ("ship", "verify"):
             for k in ("HEAD", "CHANGE", "VERIFIED"):
                 if k not in values:
@@ -256,3 +261,35 @@ def validate_report(lines: list[str]) -> list[str]:
         if not rest or " " in rest:
             errors.append("HANDOFF 는 `HANDOFF <러너 인계 파일 경로>` 꼴이다")
     return errors
+
+
+def review_value(artifacts: dict, checks: list) -> str:
+    """출고 보고에서 실행 DONE 에 옮길 리뷰 값. 불완전한 기록은 승인 근거가 아니다."""
+    record = artifacts.get("change_review")
+    major = artifacts.get("change_review_major")
+    value = f"{record} major={major}"
+    if record and REPORT_VALUE_RE["CHANGE_REVIEW"].fullmatch(value):
+        return value
+    for label, result, reason in checks:
+        if label == "change-review" and result == "n/a" and reason:
+            return f"n/a — {reason}"
+    return ""
+
+
+def review_summary(text: str) -> dict | None:
+    """감독은 검증을 통과한 실행 보고의 헤더만 읽는다."""
+    if "CHANGE_REVIEW=" not in text or validate(text):
+        return None
+    lines = _lead_trimmed(text.splitlines())
+    if lines[0].strip() != "DONE":
+        return None
+    for line in lines[1:]:
+        if line.startswith("STATUS:"):
+            break
+        if line.strip().startswith("CHANGE_REVIEW="):
+            value = line.strip().partition("=")[2].strip()
+            if value.startswith("n/a — "):
+                return {"major": None, "reason": value[6:]}
+            record, major = value.rsplit(" major=", 1)
+            return {"record": record, "major": int(major)}
+    return None

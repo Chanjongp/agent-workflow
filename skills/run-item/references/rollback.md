@@ -16,6 +16,8 @@
 5. `GATE=blocked`(필수 검사를 환경 때문에 돌릴 수 없다): 되돌리지 않는다. 막힌 검사 이름과 출력 끝을 싣고 러너 인계 파일을 쓴 뒤 `BLOCKED environment — 검사를 돌릴 수 없다: <검사>` 로 끝낸다. 감독의 environment 게이트에서 사람이 건너뛰기를 고르면 `checks-skipped` 후속이 온다([followups.md](followups.md#checks-skipped)). 근거: CI 가 같은 검사를 돌린다.
 6. implement 보고가 `blocked`(환경)여도 같다. 되돌려도 풀리지 않으므로 BLOCKED 로 끝낸다.
 
+같은 검사 설정으로 기준과 변경본의 진단을 얻었으면 `aw checks compare <기준 진단> <현재 진단> --baseline-root <기준 소스> --current-root <현재 소스>`로 비교한다. 진단 한 줄에 경로 · 행 · 오류를 넣고 요약 줄은 뺀다. 기존 · 신규 수와 검사 자체의 결과를 따로 적는다. 신규 0건도 검사 실패를 통과로 바꾸지 않는다.
+
 ## 되돌림 표
 
 | 신호 | 키 | 되돌아가는 길 | 올리는 곳 |

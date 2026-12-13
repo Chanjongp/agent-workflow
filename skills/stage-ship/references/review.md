@@ -15,9 +15,10 @@ ship 은 변경을 직접 리뷰하지 않는다. 새 컨텍스트 리뷰어 하
 
 ## 리뷰어 띄우기
 
-1. 리뷰어는 runtime/v1 `spawn_role` 의 하위 역할 `review` 로 띄운다. ship 역할 정의의 능력 `spawn` 이 이 일을 허용한다(roles/README.md). 인스턴스 이름은 `review-<항목 키 소문자>-<회차>` 다(direct 경로는 `new-<slug>`). 회차가 이름에 있으므로 ship 이 다시 떠도 이름이 겹치지 않는다.
+1. `check_role`을 지원하면 `aw runtime check_role --role review --workspace <WORKSPACE>`로 정의를 확인한다. 리뷰어는 runtime/v1 `spawn_role` 의 하위 역할 `review` 로 띄운다. ship 역할 정의의 능력 `spawn` 이 이 일을 허용한다(roles/README.md). 인스턴스 이름은 `review-<항목 키 소문자>-<회차>` 다(direct 경로는 `new-<slug>`). 회차가 이름에 있으므로 ship 이 다시 떠도 이름이 겹치지 않는다.
 2. 런타임 어댑터가 `spawn` 을 도구로 바꾸지 못해 하위 역할을 띄울 수 없으면 runtime/v1 `headless_run` 으로 같은 프롬프트를 돌린다.
 3. 리뷰어 프롬프트에 넣는 것:
+   - 입력의 `STATE: <상태 파일>` 줄. 사용량을 작업 키에 연결한다.
    - diff 사본 경로와 작업 공간 경로(읽기만).
    - 작업 항목의 AC · 범위 · 결정(항목 ID, direct 면 분석 문서 경로).
    - 규칙 원본: 저장소 진입 문서와 그 문서가 가리키는 코딩 규칙 문서.

@@ -10,6 +10,7 @@
 
 | 발견 줄 | 조건 |
 | --- | --- |
+| `CHANGE_UNCHECKED <change>` | 트래커가 상태를 확인하지 못했다. 접근과 전달물 ID를 확인한 뒤 다시 조회한다 |
 | `BOARD_DECISION <request>` | 이 프로젝트의 Run 에 Orca 보드 판정 요청이 접수됐다 |
 | `STALLED <task>` | 러너 Task 가 `dispatched` 이고, 답을 기다리는 질문이 없고, 마지막 활동이 `limits.stall_grace_min` 보다 오래됐다. `retry_of=` 가 `-` 가 아니면 두 번째 멈춤이다. 워커 기록이 없으면 `liveness=missing` 이고 Task 를 만든 시각을 쓴다 |
 | `UNGATED_ASK <qid>` | 러너 질문에 게이트도 답도 없이 `limits.ask_grace_min` 이 지났다 |
@@ -20,8 +21,10 @@
 
 - 줄 꼴: `<발견> <ID> key=value …`. 키는 `item` · `run` 과 발견마다 `worker` · `liveness` · `last` · `retry_of` · `task` · `since` · `qid` · `gates` · `change` · `gate` · `merged_at` · `stage` · `status` 다. 값이 없으면 `-` 다.
 - 마지막 활동은 워커 배정 시각과, 워커가 받은 답 · 후속 메시지와 워커가 보낸 질문의 시각 중 가장 늦은 것이다. 백엔드가 스스로 보낸 안내(`auto: true`)는 넣지 않는다. inline 은 같은 세션이 감독과 러너를 하므로 `liveness` 로 멈춤을 가르지 않고 마지막 활동만 본다.
-- 전달물은 Task 의 `change` 필드, 없으면 그 Task 의 pending security · merge 게이트 질문 머리에서 찾는다. 결정 질문이나 기동 명세 속의 다른 전달물 번호는 보지 않는다. 트래커를 읽지 못한 전달물은 `UNCHECKED=` 줄에 모으고 이번 점검에서 건너뛴다.
+- 전달물은 Task 의 `change` 필드, 없으면 그 Task 의 pending security · merge 게이트 질문 머리에서 찾는다. 결정 질문이나 기동 명세 속의 다른 전달물 번호는 보지 않는다. 트래커를 읽지 못한 전달물은 `UNCHECKED=` 줄에 모으고 발견으로 센다. 실행과 판정이 다르게 보이면 `aw status <key> --run <Run>`과 `aw gates history <key> --run <Run>`을 확인한다.
 - 다른 Run 에 열린 일이 남았는지는 `aw run list --open` 으로 따로 본다(아래 Run 정리).
+
+단일 작업 전용 감독이고 세션 집계를 지원하면 판정이 끝날 때 `aw usage <key> --capture L4`로 현재까지의 사용량을 확인한다. 여러 작업을 맡은 세션 전체를 한 작업에 더하지 않는다.
 
 ### 유예와 주기
 

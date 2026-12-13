@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..contracts import dispatch
 from ._ops import add_session, backend, op, read_text
 from ._util import emit, emit_json
 
@@ -66,6 +67,9 @@ def run_send(args) -> int:
 def run_inbox(args) -> int:
     rows = backend(args).msg_inbox(run=args.run, to=args.to, include_handled=args.all, mark_handled=args.mark)
     if args.json:
+        for row in rows:
+            if row.get("type") == "done" and (review := dispatch.review_summary(row.get("body") or "")):
+                row["change_review"] = review
         emit_json(rows)
         return 0
     print("| id | type | from | to | thread | subject | created_at | handled | first_line |")

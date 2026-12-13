@@ -9,11 +9,12 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import uuid
 from pathlib import Path
 
-from awf import REPO_ROOT, fsutil, guard
+from awf import REPO_ROOT, fsutil, guard, usage
 from awf import profile as profile_mod
 from awf.backend_base import BackendError
 from awf.roles import read_roles
@@ -272,9 +273,11 @@ def _run_exec(prompt: str, workspace: str, out_dir: Path, *, name: str, model: s
         if event.get("type") == "thread.started":
             out["SESSION"] = _uuid(event.get("thread_id")) or ""
         elif event.get("type") == "turn.completed":
-            tokens = _object(event.get("usage")).get("input_tokens")
-            if type(tokens) is int:
-                out["TOKENS"] = tokens
+            counts = _object(event.get("usage"))
+            for name, key in (("input_tokens", "TOKENS"), ("cached_input_tokens", "CACHED_TOKENS"),
+                              ("output_tokens", "OUTPUT_TOKENS")):
+                if type(counts.get(name)) is int:
+                    out[key] = out.get(key, 0) + counts[name]
     if output.is_file() and output.stat().st_size:
         out["OUTPUT"] = str(output)
     if proc.returncode:
@@ -293,12 +296,16 @@ def _instance_path(prof: dict, instance: str) -> Path:
     return Path(prof["paths"]["state_dir"]) / "runtime" / NAME / "instances" / f"{instance}.json"
 
 
-def _role_definition(prof: dict, role: str) -> tuple[dict, str]:
+def _role_definition(prof: dict, role: str, workspace: Path) -> tuple[dict, str, Path]:
     if not _NAME.fullmatch(role):
         raise ValueError(f"role 이름 꼴이 아니다: {role}")
     project = Path(prof["_project_root"])
     main = Path(prof.get("_main_checkout") or project)
-    roots = [project / ".codex", main / ".codex", codex_home()]
+    roots = [workspace / ".codex"]
+    checkout = profile_mod._main_checkout(workspace)
+    if checkout:
+        roots.append(checkout / ".codex")
+    roots.extend([project / ".codex", main / ".codex", codex_home()])
     for root in dict.fromkeys(roots):
         path = root / "agents" / f"{AGENT_PREFIX}{role}.toml"
         if path.is_file():
@@ -311,8 +318,14 @@ def _role_definition(prof: dict, role: str) -> tuple[dict, str]:
                                if line.startswith(GUARD_MARK)), role)
             if not _NAME.fullmatch(guard_role):
                 raise ValueError(f"가드 역할 이름이 올바르지 않다: {path}")
-            return definition, guard_role
+            return definition, guard_role, path
     raise BackendError(2, "no-role", f"aw agents gen --runtime {NAME} 으로 {role} 역할을 설치한다")
+
+
+def check_role(prof: dict, *, role: str, workspace: str | None = None) -> dict:
+    folder = Path(workspace or Path.cwd()).expanduser().resolve(strict=True)
+    _, guard_role, path = _role_definition(prof, role, folder)
+    return {"ROLE": role, "GUARD_ROLE": guard_role, "DEFINITION": str(path)}
 
 
 def _prepare_worktree_hooks(prof: dict, workspace: Path) -> None:
@@ -338,7 +351,7 @@ def spawn_role(prof: dict, *, role: str, instance: str, input_text: str, workspa
             if record["role"] != role or record["workspace"] != workspace or not record.get("result"):
                 raise BackendError(3, "instance-conflict", "같은 이름의 역할이 있거나 시작 결과가 확인되지 않았다")
             return {"INSTANCE": instance, "EXISTING": "yes", **record["result"]}
-        definition, guard_role = _role_definition(prof, role)
+        definition, guard_role, _ = _role_definition(prof, role, workspace_path)
         _prepare_worktree_hooks(prof, workspace_path)
         selected = model_for(prof, tier, model) if tier else {"MODEL": model or definition.get("model")}
         options = {"name": instance, "model": selected["MODEL"],
@@ -349,9 +362,13 @@ def spawn_role(prof: dict, *, role: str, instance: str, input_text: str, workspa
             state_path = Path(state[1]).resolve()
             if state_path.parent == (Path(prof["paths"]["state_dir"]) / "items").resolve():
                 options["state_path"] = str(state_path)
-        record = {"role": role, "workspace": workspace, "options": options}
+        record = {"role": role, "workspace": workspace, "options": options,
+                  "rework": bool(re.search(r"^(ROLLBACK_INPUT|RERUN_SCOPE|PLAN_REVISION):", input_text, re.M))}
         fsutil.write_json(record_path, record)
+        start = time.monotonic_ns()
         result = _run_exec(input_text, workspace, record_path.parent.parent / "results", prof=prof, **options)
+        if options.get("state_path"):
+            usage.measured(prof, Path(options["state_path"]).stem, "L3a", result, start, rework=record["rework"])
         if result["SESSION"]:
             fsutil.write_json(record_path, {**record, "result": result})
         else:
@@ -370,12 +387,15 @@ def resume_role(prof: dict, *, instance: str, message: str) -> dict:
             raise BackendError(3, "instance-conflict", "역할 시작 결과를 확인하지 못했다")
         workspace = Path(record["workspace"])
         _prepare_worktree_hooks(prof, workspace)
+        start = time.monotonic_ns()
         result = _run_exec(message, str(workspace), record_path.parent.parent / "results",
                            prof=prof, resume=session, **record["options"])
         if result.get("REASON") == "codex-session-missing":
             return {"RESUMED": "no", "REASON": result["REASON"]}
         if result["SESSION"] == session:
             result["RESUMED"] = "yes"
+            if path := record["options"].get("state_path"):
+                usage.measured(prof, Path(path).stem, "L3a", result, start, rework=record.get("rework", False))
         return result
 
 
@@ -462,3 +482,73 @@ def context_usage(prof: dict | None, *, transcript: str | None = None, target: s
     if is_role:
         handoff_at = min(handoff_at, subagent_tokens or limits["subagent_handoff_tokens"])
     return {**result, "HANDOFF_AT": handoff_at, "HANDOFF": "yes" if tokens >= handoff_at else "no"}
+
+
+def session_usage(transcript: str | None = None, *, since=None, until=None) -> dict:
+    """한 작업 전용 세션의 마지막 누적 토큰과 실행한 턴의 시간을 읽는다."""
+    from datetime import datetime
+
+    if transcript:
+        path = Path(transcript).expanduser()
+    else:
+        sid = session_id()
+        if not sid:
+            raise ValueError("세션을 확인할 수 없다")
+        path = next((p for p in (codex_home() / "sessions").rglob(f"rollout-*-{sid}.jsonl")), None)
+        if not path:
+            raise ValueError("세션 파일이 없다")
+    def seconds(value):
+        dt = datetime.fromisoformat(value)
+        if dt.tzinfo is None:
+            raise ValueError("시각에 시간대가 필요하다")
+        return dt.timestamp()
+
+    lower = seconds(since) if since else 0
+    upper = seconds(until) if until else None
+    if upper is not None and upper <= lower:
+        raise ValueError("측정 구간을 확인한다")
+    session = start = None
+    baseline, totals = {}, {}
+    elapsed = 0
+    last = None
+    with path.open(encoding="utf-8") as lines:
+        for line in lines:
+            try:
+                entry = _object(json.loads(line))
+            except ValueError:
+                continue
+            payload = _object(entry.get("payload"))
+            if entry.get("type") == "session_meta":
+                session = _uuid(payload.get("id"))
+            if entry.get("type") != "event_msg":
+                continue
+            t = seconds(entry.get("timestamp", ""))
+            if upper is not None and t > upper:
+                break
+            last = t
+            event = payload.get("type")
+            if event == "token_count":
+                usage = _object(_object(payload.get("info")).get("total_token_usage"))
+                if usage and t < lower:
+                    baseline = usage
+                elif usage:
+                    totals = usage
+            elif event == "task_started":
+                if start is not None:
+                    elapsed += max(0, t - start)
+                start = max(t, lower)
+            elif event in ("task_complete", "turn_aborted") and start is not None:
+                elapsed += max(0, t - start)
+                start = None
+    if not session or not totals:
+        raise ValueError("세션 누적치가 없다")
+    if start is not None:
+        elapsed += max(0, (upper or last) - start)
+
+    def delta(key):
+        end, before = totals.get(key), baseline.get(key, 0)
+        return end - before if type(end) is int and type(before) is int and end >= before else None
+
+    return {"SESSION": session, "TOKENS": delta("input_tokens"),
+            "CACHED_TOKENS": delta("cached_input_tokens"), "OUTPUT_TOKENS": delta("output_tokens"),
+            "DURATION_MS": round(elapsed * 1000) if elapsed else None}

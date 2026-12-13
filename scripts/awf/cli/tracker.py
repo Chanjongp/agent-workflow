@@ -1,6 +1,6 @@
 """aw tracker — 트래커 쓰기 래퍼(tracker/v1). profile tracker.kind 가 어댑터를 고른다.
 
-어댑터: awf.tracker_local(local) · adapters/tracker/github/adapter.py(github 1단계: analyze 연산과 check_ac). 본문 가드는 awf.bodyguard.
+어댑터: awf.tracker_local(local) · adapters/tracker/github/adapter.py(github). 본문 가드는 awf.bodyguard.
 
 쓰기 연산은 --key(상태 키, 기본: 환경 변수 AW_KEY)와 --role 이 필요하다. 작업 항목을 대상으로 하는 연산은
 키를 주지 않으면 항목 ID 를 키로 쓴다(상태 키는 작업 항목 ID 다). 종료 코드: 3 충돌 · 4 범위 위반 · 5 첨부 일부 실패.
@@ -122,7 +122,7 @@ def register(sub) -> None:
     _common(o, "analyze")
     o.set_defaults(func=op(run_decide))
 
-    o = ops.add_parser("change-create", help="전달물 생성 → CHANGE=C-NNNN(상태 키당 한 건)")
+    o = ops.add_parser("change-create", help="전달물 생성 → CHANGE(상태 키당 한 건)")
     o.add_argument("id", nargs="?", help="작업 항목 ID. 없으면(direct 경로) --key 로 상태 키를 주고 연결 없이 만든다")
     o.add_argument("--branch", required=True)
     o.add_argument("--base")

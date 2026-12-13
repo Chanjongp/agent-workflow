@@ -1,0 +1,6 @@
+# reason: 진행 상태 라벨이 비었다
+version = 1
+[project]
+name = "todo"
+[tracker]
+in_progress_label = ""

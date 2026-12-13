@@ -38,7 +38,7 @@ def run_apply(args) -> int:
     emit(status=out["status"], next=out["next"], rollback_key=out["rollback_key"], over=out["over"],
          decisions=out["decisions"])
     extra = {k: out.get(k) for k in ("kind", "value", "limit", "dispatch", "resume_from", "missing",
-                                      "range_diff", "rollback_input_file", "chain", "ledger")}
+                                      "range_diff", "rollback_input_file", "chain", "ledger", "change_review")}
     emit(**{k: v for k, v in extra.items() if v not in (None, "", [])})
     if out["question"]:
         print(f"QUESTION={out['question']}")

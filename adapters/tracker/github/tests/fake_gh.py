@@ -77,12 +77,38 @@ def issue_url(n: str) -> str:
 def api(st: dict, argv: list[str]) -> int:
     path = argv[-1]
     method = opt(argv, "-X") or "GET"
+    fields = dict(item.split("=", 1) for item in opts(argv, "-f") + opts(argv, "-F"))
+    if path == "graphql":
+        if fields["number"] != "43":
+            return fail("not available")
+        pr = {"state": "OPEN", "isDraft": False, "mergeStateStatus": "CLEAN", "headRefOid": "a",
+              "headRefName": "topic", "baseRefName": "main", "mergedAt": None,
+              "commits": {"nodes": [{"commit": {"oid": "a", "statusCheckRollup": {"state": "SUCCESS"}}}]}}
+        print(json.dumps({"data": {"repository": {"pullRequest": pr}}}))
+        return 0
     if path == "user":
         print(json.dumps({"login": st["login"]}))
         return 0
     parts = path[len(REPO_PREFIX):].split("/") if path.startswith(REPO_PREFIX) else []
     # parts: owner, repo, "issues", ...
     rest = parts[2:]
+    if rest[:1] == ["labels"]:
+        print("{}")
+        return 0
+    if rest[:3] == ["git", "ref", "heads"]:
+        print(json.dumps({"object": {"sha": st.get("sha")}}))
+        return 0
+    if rest == ["pulls"] and method == "POST":
+        pr = st["issues"]["43"]
+        pr.update(body=Path(fields["body"][1:]).read_text(), head={"sha": st["sha"]})
+        print(json.dumps(pr))
+        return 0
+    if rest[:2] == ["pulls", "43"]:
+        pr = st["issues"]["43"]
+        if method == "PATCH":
+            pr["body"] = Path(fields["body"][1:]).read_text()
+        print(json.dumps(pr))
+        return 0
     if rest[:2] == ["issues", "comments"] and len(rest) == 3:
         c = st["comments"].get(rest[2])
         if c is None:
@@ -98,7 +124,16 @@ def api(st: dict, argv: list[str]) -> int:
         i = st["issues"].get(rest[1])
         if i is None:
             return fail("gh: Not Found (HTTP 404)")
+        if rest[2:3] == ["labels"]:
+            if method == "POST":
+                i["labels"].append({"name": fields["labels[]"]})
+            else:
+                i["labels"] = [label for label in i["labels"] if label["name"] != rest[3]]
+            print(json.dumps(i["labels"]))
+            return 0
         if len(rest) == 2:
+            if method == "PATCH":
+                i.update(fields)
             print(json.dumps(i))
             return 0
         if rest[2:] == ["comments"]:
@@ -162,7 +197,7 @@ def main(argv: list[str]) -> int:
     st["calls"].append(argv)
     if argv[:1] == ["api"]:
         code = api(st, argv)
-    elif argv[:1] == ["issue"] and len(argv) >= 3:
+    elif argv[0] in ("issue", "pr") and len(argv) >= 3:
         code = issue_cmd(st, argv)
     else:
         code = fail(f"fake gh: 모르는 명령 {argv[:2]}")

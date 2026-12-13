@@ -36,7 +36,7 @@
 | `msg.reply` | `reply --id <질문 메시지 ID> --body-file <파일> --json` | 끝난 Dispatch 에 답하면 거부된다 → `ERROR=inactive` |
 | `msg.send` | `send --to dispatch:<worker> --subject <종류> --body-file <파일> --json` | |
 | `msg.inbox` | `inbox --terminal run:<run> --limit <n> --full --json` | 코디네이터 메일함만. 워커 메일함은 `--terminal dispatch:<worker>` |
-| `msg.worker_done` | `send --type worker_done --outcome succeeded\|failed --body-file <파일> --subject done --json` | |
+| `msg.worker_done` | `send --type worker_done --task-id <task> --dispatch-id <worker> --outcome succeeded\|failed --body-file <파일> --subject done --json` | |
 | `gate.create` | `task-create`(게이트를 담는 Task) 뒤 `gate-create --task <task> --question "<직렬화한 질문>" --options '<JSON 배열>' --json` | 질문 직렬화는 아래 절 |
 | `gate.list` | `gate-list [--run <run>] [--status pending\|resolved] --json` + `task-list --json --full` | 게이트와 게이트를 담는 Task 스펙을 맞춰 gate/v1 레코드를 다시 만든다 |
 | `gate.resolve` | `gate-resolve --id <gate> --resolution "<답>" --json` | 이미 풀린 게이트면 `ERROR=already-resolved` 로 바꾼다 |
@@ -189,7 +189,7 @@ orca 위에서는 새 세션을 orca 탭으로 띄운다. 런타임 어댑터(cl
 | 세대 번호 | `run-use` 결과도 `{runId, objective}` 뿐이다. `run.use` 의 세대는 빈 값이다. `run.generation` 은 `run-show --full` 로 읽는다(4단계에서 확인, 시험 Run 의 값 1) |
 | `--worktree path:` | orca 에 등록된 작업 공간만 받는다(`selector_not_found`). 등록된 저장소에 `git worktree add` 로 만든 워크트리는 바로 잡힌다 |
 | `--model` | `sonnet` 같은 별칭을 받는다 |
-| 워커 쪽 `ask` · `send --type worker_done` | `--from` 없이도 Dispatch 를 알아본다 |
+| 워커 쪽 `ask` · `send --type worker_done` | 완료 보고에는 Dispatch ID를 명시한다 |
 | 워커의 `task-update` | 못 한다(`run_required`). orca 가 `worker_done` 으로 Task 를 끝내고 result 에 `{"provenance":"worker_report", …, "body": …}` JSON 을 남긴다. 어댑터는 읽을 때 본문 첫 줄로 result 코드(`done` …)를 만든다. 워커 쪽 `task-update` 는 부르지 않는다 |
 | 끝난 워커 | `state: succeeded` 인데 터미널이 열려 있으면 `liveness: live` 다. `worker-show` 의 `waitingOnHuman` 은 `"unknown"` 같은 글이다. 어댑터는 끝난 state 면 `exited`, `waitingOnHuman` 은 `yes` · `true` · `waiting` 일 때만 대기로 본다 |
 | 오류 | 실패하면 종료 코드 1 과 `{ok: false, error: {code, message, data}}`. 풀린 게이트 다시 풀기는 `answer_conflict`(→ `3 already-resolved`), 묶인 Run 없음은 `run_required`(→ `2 no-run`) |
@@ -201,3 +201,9 @@ orca 위에서는 새 세션을 orca 탭으로 띄운다. 런타임 어댑터(cl
 2. 끝난 워커에게 `send` 하면 orca 가 후속 워커를 새로 띄울 수 있다(`send --help`: 끝난 Dispatch 에 `--item` 을 주면 후속을 시작). 어댑터는 끝난 워커에게 보내기 전에 `3 inactive` 로 막는다. 거부 코드는 보지 않았다.
 3. 생존 감시의 heartbeat · progress 시각: 시험 워커는 둘 다 비어 있었다(`null`).
 4. 세션 연산의 실제 띄우기 · 닫기: 4단계에서는 읽기(`agent show` · `run-show --full`)와 dry-run 만 실제 orca 로 확인했다. 실제 `agent launch` · 채팅 닫기 결과 모양은 앞서 실측한 값(orca 1.4.284)을 따랐다. 첫 실제 감독 인계에서 확인한다.
+
+## 완료 보고 복구
+
+`worker-start` 응답의 Dispatch와 Task · Run을 `orca-ledger.json`에 연결한다. Task에 기동 기록이 여럿이면 `aw msg done <task> <파일> --from <worker>`로 해당 실행을 지정한다. 다른 Task의 워커는 거부한다.
+
+워커별 잠금 안에서 본문 해시와 결과를 `orca-done/`에 먼저 저장한다. 같은 보고를 다시 주면 메시지 ID를 돌려준다. 응답을 잃었으면 받은 편지함의 워커 · Task · 본문 · 결과를 모두 대조한다. 일치하는 기록이 없으면 `done-unknown`으로 멈춘다. 감독이 기존 Run을 확인할 때까지 새 워커를 띄우지 않는다.

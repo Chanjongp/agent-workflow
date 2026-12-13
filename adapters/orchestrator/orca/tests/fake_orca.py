@@ -210,7 +210,9 @@ def handle(state: dict, cmd: str, o: dict):
         return {"messageId": m["id"], "next": "Finish the rest of your mail."}
     if cmd == "send":
         if o.get("type") == "worker_done":
-            wid = o.get("dispatch-id") or os.environ.get("FAKE_ORCA_DISPATCH")
+            wid = o.get("dispatch-id")
+            if not wid:
+                raise Fail("missing_dispatch_id", "worker_done requires --dispatch-id")
             w = need(state, "worker", wid)
             w.update(state=o["outcome"], terminalState="reclaimable")
             t = state["tasks"][w["taskId"]]

@@ -1,6 +1,6 @@
 # tracker/v1 — 역할 · 러너 · 감독과 트래커 어댑터 사이의 연산
 
-- 상태: v1 · 생산자: 트래커 어댑터(`local` 구현, `github` 1단계 구현: analyze 연산과 `check_ac`) · 소비자: L3a 역할(analyze · ship · verify), L3 러너, L4 감독, L2 계획
+- 상태: v1 · 생산자: 트래커 어댑터(`local` 구현, `github` 기존 이슈와 PR 출고 지원) · 소비자: L3a 역할(analyze · ship · verify), L3 러너, L4 감독, L2 계획
 - 검증기: 문서만. 연산 목록 계약이라 예시 파일과 검증기를 두지 않는다. 쓰기 연산이 지키는 본문 수정 규칙은 [guard-policy/v1](../../guard-policy/v1/README.md)이 정한다
 
 ## 목적
@@ -150,16 +150,16 @@ work-item/v1 frontmatter 필드(`id` · `kind` · `title` · `status` · `parent
 
 세부: [local](../../../adapters/tracker/local/README.md) · [github](../../../adapters/tracker/github/README.md).
 
-| 연산 | local(구현) | github(1단계 구현: 아래 연산 중 읽기 · `push_body`(item) · 기록 · `check_ac` · `set_decision`) |
+| 연산 | local(구현) | github([지원 범위](../../../adapters/tracker/github/README.md#구현-범위)) |
 | --- | --- | --- |
-| `create_item` | `<state_dir>/tracker/items/W-NNNN.md` 를 새로 쓴다 | 대응 |
+| `create_item` | `<state_dir>/tracker/items/W-NNNN.md` 를 새로 쓴다 | 미지원 |
 | `push_body` · `pull_body` | 항목 · 전달물 파일의 frontmatter 아래 본문. 갱신 표지는 파일 내용 해시 | 대응. 갱신 표지는 원격 본문 해시(이슈 갱신 시각은 댓글에도 바뀐다) |
-| `comment` · `edit_comment` · `list_records` | `<state_dir>/tracker/records/REC-NNNN.md` | 대응. 첨부를 붙인 기록 수정은 내 마지막 기록일 때만 된다 |
+| `comment` · `edit_comment` · `list_records` | `<state_dir>/tracker/records/REC-NNNN.md` | 대응. 첨부를 추가할 때는 새 기록을 단다 |
 | `check_ac` · `set_decision` | 받기 → 바꾸기 → 밀기를 한 잠금 안에서 한다 | 쓰기 래퍼 안에서 받기 → 바꾸기 → 밀기 |
-| `set_status` | 항목 frontmatter `status` | 라벨 또는 프로젝트 보드 값 |
+| `set_status` | 항목 frontmatter `status` | 기존 진행 라벨과 이슈 상태 |
 | `create_change` · `link` | `<state_dir>/tracker/changes/C-NNNN.md` | 대응. 연결은 본문의 연결 낱말로 한다 |
 | `change_status` · `changed_files` | 로컬 git 으로 계산한다 | 대응. 바뀐 파일은 페이지를 끝까지 읽는다 |
-| `merge` | 로컬 git 으로 기준 브랜치를 옮긴다 | 대응. 머리 SHA 일치를 조건으로 건다 |
+| `merge` | 로컬 git 으로 기준 브랜치를 옮긴다 | 미지원. 사람이 머지한 뒤 상태를 읽는다 |
 
 ## 규칙
 

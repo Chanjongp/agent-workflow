@@ -134,6 +134,7 @@ CONFLICTS=docs/api/schema.json
 | `CONFLICTS` | 기준 쪽을 받은 파일 목록(`, ` 로 잇는다) 또는 `none` | `DONE rebase` |
 | `WORKTREE_CLEAN` | `yes` 또는 `no [— <남은 변경 줄 수>]` | `DONE merged` · `DONE closed` |
 | `DETACHED` | 작업 공간을 기준 커밋으로 옮긴 해시 또는 `no — <이유>` | 선택. VCS 가 지원할 때 |
+| `CHANGE_REVIEW` | `<기록 ID> major=<0 이상 정수>` 또는 `n/a — <이유>` | 실행 DONE(ship · verify) 선택. 생략과 누락은 Major 0건을 뜻하지 않는다 |
 | `FOLLOWUPS` | `<개수> [— <기록 위치>]` | 선택. 후속 후보로 넘긴 리뷰 지적이 있을 때 |
 | `LEDGER` | ledger 파일 경로 | 선택 |
 | `REASON` | 한 줄 | `DESIGN` 에서 필수(`<근거> → <다음 명령>`) |

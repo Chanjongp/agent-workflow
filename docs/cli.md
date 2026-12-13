@@ -118,12 +118,32 @@
 | `aw gates apply-request --run R G Q` | 현재 감독이 보드에서 제출한 게이트 G 의 요청 Q 를 적용한다. 보류 선택은 게이트를 열어 둔다 | `GATE=` `CHOICE=` `APPLIED=` |
 | `aw gates acknowledge --run R G Q` | 후속 행동을 확인한 요청 Q 를 처리 기록으로 옮긴다 | `ACKNOWLEDGED=` |
 | `aw slots [--run R]` | 판단 슬롯 사용 수. 항목마다 가장 최근 러너 Task 하나만 본다. 그 Task 가 ready · dispatched 거나, blocked 인데 슬롯을 쓰는 게이트를 기다리면(기다리는 게이트가 없어도) 센다. 슬롯을 쓰는 kind 의 pending 게이트가 있는 항목도 센다. approval · continuation · security · merge · verify-skip 만 기다리는 항목은 세지 않는다. exempt 항목은 판단 게이트(decision · input · review · design)가 pending 인 동안만 센다. `WAITING` 은 가장 최근 Task 가 pending 인 항목 수 | `USED=` `LIMIT=` `FREE=` `WAITING=` `ITEMS=` `RUN=` |
-| `aw health [--json]` | Run 과 로컬 실행 상태를 대조한다. 러너 멈춤(`STALLED`), 게이트나 답 누락(`UNGATED_ASK` · `ANSWER_UNSENT`), 전달물 종료(`MERGED_OPEN` · `CLOSED_OPEN`), 후속 Task 나 게이트 누락(`FOLLOWUP_MISSING`)을 찾는다. 발견이 있어도 종료 0 | 발견 줄, 읽지 못한 전달물이 있으면 `UNCHECKED=`, 끝 줄 `HEALTH=ok\|findings <n>`. `--json` 이면 `findings` · `health` · `count` · `unchecked` |
+| `aw health [--json]` | Run 과 로컬 실행 상태를 대조한다. 러너 멈춤(`STALLED`), 게이트나 답 누락(`UNGATED_ASK` · `ANSWER_UNSENT`), 전달물 종료(`MERGED_OPEN` · `CLOSED_OPEN`)와 조회 실패(`CHANGE_UNCHECKED`), 후속 Task 나 게이트 누락(`FOLLOWUP_MISSING`)을 찾는다. 발견이 있어도 종료 0 | 발견 줄, 읽지 못한 전달물이 있으면 `UNCHECKED=`, 끝 줄 `HEALTH=ok\|findings <n>`. `--json` 이면 `findings` · `health` · `count` · `unchecked` |
 | `aw health --watch [--interval S] [--max-minutes M] [--no-coordinator-check]` | 감시. `--interval`(기본 `limits.watch_interval_s`)마다 점검하고, 처음 보는 발견이 나오면 그 줄을 내고 끝난다. 이미 알린 발견은 `<state_dir>/health/seen.json` 에 적고 다시 알리지 않는다. 감시는 프로젝트마다 하나다(`<state_dir>/health/watch.pid`). 새 감시는 옛 감시에 종료 신호를 보낸다(그 pid 가 `aw health --watch` 프로세스일 때만). 시작할 때 이 세션이 코디네이터인 Run 이 있었는데 바뀌면 끝난다. 감독은 백그라운드로 띄우고 턴을 끝낸다. 종료 0 | 발견 줄, 끝 줄 `HEALTH_WATCH=found\|timeout\|replaced\|terminated\|not-coordinator\|error <이유>` |
+
+### 실행과 판정 대조
+
+| 명령 | 읽는 방법 |
+| --- | --- |
+| `aw runtime check_role --role review --workspace <경로>` | 지원하는 런타임에서 기동 전에 역할 정의와 가드 역할을 확인한다. 세션을 만들지 않는다. |
+| `aw status <key> [--run R] [--json]` | `CURRENT`는 대기 게이트, 열린 Task, 러너 순으로 표시한다. `RUNNER`는 마지막 실행 위치다. 여러 Run을 함께 읽을 때는 각 Task의 Run을 확인한다. |
+| `aw gates history <key> [--run R]` | 게이트와 자동 · 사전 위임 기록을 시간순으로 읽는다. 특정 Run을 지정하면 그 Run의 Task에 속한 로컬 기록만 포함한다. |
+| `aw gates delegated <key> <질문 파일> --question-id Q-1 --basis-file <근거 파일> [--round n] [--run-key T]` | 명시적으로 위임받은 권장 번호와 근거를 남긴다. 질문 줄은 decision/v1이다. 게이트를 열거나 풀지 않는다. |
+| `aw checks compare <기준 진단> <현재 진단> [--baseline-root A --current-root B]` | 같은 설정으로 실행한 검사에서 요약을 뺀 진단만 한 줄씩 준다. 중복도 센다. 두 소스 루트를 주면 `경로:행:진단`에서 그대로인 줄의 이동을 반영한다. 신규가 있으면 종료 1, 읽기에 실패하면 2다. 비교 결과는 검사 게이트를 바꾸지 않는다. |
+
+`aw triage`는 자동 판정과 적용 규칙을 `<state_dir>/decisions/<key>.json`에 남긴다. Task · 회차 · 질문이 같으면 한 번만 센다. `aw msg inbox --json`은 검증한 실행 보고에 `change_review`를 붙인다. `major`가 비었거나 필드가 없으면 리뷰 통과로 보지 않는다.
+
+### 계층별 실행 비용
+
+`aw usage <key>`는 측정한 계층의 세션 수, 호출 수, 입력 · 캐시 · 캐시 제외 입력 · 출력 토큰, 실행 시간 합계(밀리초), 재작업 사용량과 상태의 되돌림 횟수를 JSON으로 낸다. 겹치는 실행 시간도 각각 센다. 일부 값이 없으면 해당 합계는 `null`이다. 사용량 파일은 `<state_dir>/usage/<key>.json`이다. 세션 식별자는 해시로 바꾸고 프롬프트와 응답 본문은 저장하지 않는다.
+
+- 지원하는 런타임에서 역할 입력의 `STATE`로 작업을 찾는다. `ROLLBACK_INPUT` · `RERUN_SCOPE` · `PLAN_REVISION`이 있는 역할과 그 재개를 재작업으로 센다. 같은 인스턴스의 기동 결과를 다시 읽어도 더하지 않는다.
+- `aw runtime headless_run`에 `--key <key> --layer L3a`를 주면 집계한다. 재작업이면 `--rework`를 더한다.
+- 전용 세션은 `aw usage <key> --capture L4 [--transcript <파일>] [--since <시각> --until <시각>] [--rework]`로 집계한다. L1 · L2 · L3 · L3a · L4 · L5 중 실제 계층을 고른다. 시간대를 포함한 ISO 시각으로 구간을 지정하면 시작 직전과 종료 시점까지의 마지막 토큰 누적치 차이를 쓴다. 경계에 걸친 호출은 일부 빠질 수 있다. 같은 세션을 다시 읽으면 최신 측정으로 교체한다. 자동 집계와 중복해 넣지 않는다.
 
 ### 트래커 (`tracker/v1`, local · github 어댑터)
 
-profile `tracker.kind` 가 어댑터를 고른다. github 은 1단계라 `show` · `pull` · `push` · `records` · `comment` · `edit-comment` · `check-ac` · `decide` 만 되고, 나머지는 `ERROR=unsupported`(종료 1)다(`status` 는 `MARK=unsupported`). github 의 ID 는 이슈 번호, 기록 ID 는 댓글 ID 다.
+profile `tracker.kind` 가 어댑터를 고른다. github 은 기존 이슈 읽기와 갱신, PR 생성과 연결, 본문 · 댓글, 상태 · CI · 파일 조회를 지원한다. 이슈와 PR은 번호를 쓰고 기록은 댓글 ID를 쓴다. 새 이슈 생성, 전체 목록, 머지는 [지원 범위](../adapters/tracker/github/README.md#구현-범위)에서 제외한다.
 
 - 쓰기 명령은 `--key`(상태 키, 기본: 환경 변수 `AW_KEY`)와 `--role` 을 쓴다. 작업 항목이 대상인 명령은 키가 없으면 항목 ID 를 키로 쓴다. 전달물 · 기록이 대상이면 키가 필요하다.
 - 원본 사본은 `<work_dir>/pulled/<target>-<ID>.md` · `.json` 이다. work_dir 는 `--work-dir` → 상태 `work_dir` 순서로 찾고, 없으면 종료 2 `no-work-dir`.

@@ -16,6 +16,7 @@
 
 ## merge 게이트
 
+- `aw msg inbox --json`의 해당 완료 메시지에서 `change_review.record`와 `major`를 읽는다. 필드가 없거나 `major`가 비면 자동 머지 조건을 충족하지 않는다.
 - 카드 `done` = security 통과 + CI 상태(`aw tracker change-status` 의 `CHECKS`) + 전달물 리뷰 결과(러너 `DONE` 의 `CHANGE_REVIEW`), `evidence` = 전달물 위치 · 전달물 리뷰 기록 위치.
 - 전달물 리뷰는 ship 이 전달물을 만든 뒤 Claude 가 남긴 코멘트다(stage-ship references/change-review.md). 사람은 코멘트를 보고 머지하거나, 반영하려면 `apply-review` 를 고른다.
 - 사람은 `merge.method` 로 머지한 뒤 판정한다.
