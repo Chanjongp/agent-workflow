@@ -10,9 +10,10 @@ import inspect
 import shlex
 import sys
 import tempfile
+import time
 from pathlib import Path
 
-from .. import adapters
+from .. import adapters, usage
 from .. import fsutil
 from .. import profile as profile_mod
 from .. import session as session_mod
@@ -30,6 +31,9 @@ def register(sub) -> None:
     _runtime.add_runtime_arg(o)
     o.add_argument("--workspace", required=True)
     o.add_argument("--prompt", required=True, help="@<파일> 또는 한 줄 프롬프트")
+    o.add_argument("--key", help="사용량을 남길 상태 키")
+    o.add_argument("--layer", choices=usage.LAYERS, default="L3a")
+    o.add_argument("--rework", action="store_true")
     o.add_argument("--out-dir", help="마지막 메시지 폴더(기본: 임시 폴더)")
     o.add_argument("--name", default="headless")
     o.add_argument("--tier")
@@ -39,6 +43,12 @@ def register(sub) -> None:
     o.add_argument("--resume", help="재개할 세션 ID")
     o.add_argument("--schema", help="마지막 메시지의 JSON 스키마 파일")
     o.set_defaults(func=op(run_headless))
+
+    o = ops.add_parser("check_role", help="세션을 시작하지 않고 역할 정의를 확인한다")
+    _runtime.add_runtime_arg(o)
+    o.add_argument("--role", required=True)
+    o.add_argument("--workspace")
+    o.set_defaults(func=op(run_role))
 
     o = ops.add_parser("spawn_role", help="새 컨텍스트로 역할을 띄운다")
     _runtime.add_runtime_arg(o)
@@ -140,7 +150,8 @@ def _implementation(args, *, require_profile: bool = False):
 
 
 def run_headless(args) -> int:
-    impl, prof, rt = _implementation(args)
+    impl, prof, rt = _implementation(args, require_profile=bool(args.key))
+    start = time.monotonic_ns()
     model = args.model
     try:
         if args.tier:
@@ -161,6 +172,8 @@ def run_headless(args) -> int:
                 out = impl(str(prompt), workspace, out_dir, **kw)
     except ValueError as exc:
         raise BackendError(2, "usage", str(exc)) from exc
+    if args.key:
+        usage.measured(prof, args.key, args.layer, out, start, rework=args.rework)
     _emit(out)
     return int(bool(out.get("ERROR") or out.get("EXIT")))
 
@@ -168,7 +181,9 @@ def run_headless(args) -> int:
 def run_role(args) -> int:
     impl, prof, _ = _implementation(args, require_profile=True)
     try:
-        if args.op == "spawn_role":
+        if args.op == "check_role":
+            out = impl(prof, role=args.role, workspace=args.workspace)
+        elif args.op == "spawn_role":
             text = read_text(args.input[1:]) if args.input.startswith("@") else args.input
             out = impl(prof, instance=args.instance, role=args.role, input_text=text, workspace=args.workspace,
                        tier=args.tier, model=args.model, effort=args.effort)

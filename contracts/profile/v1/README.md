@@ -62,6 +62,7 @@ zone = "Asia/Seoul"
 | `tracker.kind` | `local` | 모두 · 어댑터 | `local` · `github` |
 | `tracker.hierarchy` | `["feature", "task"]` | L2 · analyze | 작업 항목 계층. 소문자 낱말, 겹치지 않음 |
 | `tracker.items_dir` | 없음 | 어댑터(local) | local 트래커가 항목 파일을 두는 폴더. 비우면 어댑터가 `state_dir` 아래에 정한다 |
+| `tracker.in_progress_label` | 없음 | 감독 | 진행 상태를 표시할 기존 라벨. 없으면 missing 을 반환한다 |
 | `tracker.repo` | 없음 | 어댑터(github) | 원격 트래커의 저장소 식별자 |
 | `orchestrator.kind` | `inline` | L4 · 어댑터 | `inline` · `orca` |
 | `runtime.targets` | `["claude-code"]` | 설치 · 세션 · L3 | 설치 대상 `claude-code` · `codex`. 자동 세션과 Orca 워커의 기본 런타임은 첫 값 |
@@ -158,7 +159,7 @@ inventory 에서 나왔지만 v1 에 넣지 않은 키다. 넣지 않은 이유�
 | `checks.blocker_patterns` | implement 가 끝내기 전에 찾는 미완성 표지(TODO 등) | `checks` 는 `[[checks]]` 배열이라 같은 이름의 표를 둘 수 없다. `implement.blocker_patterns` 로 넣었다 |
 | `implement.fanout_threshold_files` · `implement.area_buckets` · `implement.bucket_order` · `implement.convention_sources` · `implement.bug_classes` · `implement.self_check` | implement 내부 분할 · 규칙 원본 | implement 역할 안의 방식이라 역할 문서가 정한다. 분할 문턱은 `limits.split_files` 로 넣었다 |
 | `limits.review_handoff_max` | 리뷰 인계 상한 | `limits.handoff_max_per_stage_round` 가 같은 일을 한다 |
-| `tracker.hierarchy_scope` · `tracker.hierarchy_enforce` · `tracker.kinds` · `tracker.domains` · `tracker.out_of_hierarchy` · `tracker.labels_forbidden` · `tracker.approver_labels` · `tracker.ticket_pattern` · `tracker.default_assignee` · `tracker.status_board.*` · `tracker.in_progress_label` | 트래커 계층 · 라벨 · 보드 규칙 | 원격 트래커 어댑터마다 다르다. `tracker/v1` 어댑터 설정으로 둔다 |
+| `tracker.hierarchy_scope` · `tracker.hierarchy_enforce` · `tracker.kinds` · `tracker.domains` · `tracker.out_of_hierarchy` · `tracker.labels_forbidden` · `tracker.approver_labels` · `tracker.ticket_pattern` · `tracker.default_assignee` · `tracker.status_board.*` | 트래커 계층 · 라벨 · 보드 규칙 | 원격 트래커 어댑터마다 다르다. `tracker/v1` 어댑터 설정으로 둔다 |
 | `work_item.diagram_tool` · `work_item.wireframe_sources` | 작업 항목 그림 · 화면 초안을 만드는 도구 · 원본 | `work-item/v1` 에 화면 초안 절(`screen_draft`)은 있지만, 그림을 만드는 도구 · 원본은 프로젝트마다 다르다. 써 본 뒤 정한다 |
 | `delivery.templates` · `delivery.link_fields` · `delivery.commit_style` · `delivery.title_pattern` · `[[checks]].commit_message` | 전달물 본문 · 커밋 꼴 | ship 역할 문서와 트래커 어댑터가 정한 뒤 더한다 |
 | `knowledge.commit` · `paths.evidence_sources` · `schedule.ledger_week` · `schedule.ledger_month` | 지식 저장소 커밋 여부 · 근거 출처 · 점검 주기 | L5 점검 주기 · 정체 출구 절차가 v1 범위 밖이다 |

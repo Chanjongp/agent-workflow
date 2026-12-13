@@ -227,6 +227,21 @@ class ReportApplyTest(RunnerCase):
         self.assertEqual((out["NEXT"], out["MISSING"]), ("reask", "item,plan"))
         self.assertEqual(len(self.ledger_rows()), 1)
 
+    def test_ship_dispatch_to_supervisor(self):
+        from awf.contracts import dispatch
+        template = (REPO_ROOT / "contracts/dispatch/v1/examples/valid/report-done-execute.md").read_text()
+        for artifacts, checks, expected in [
+            (" · change_review=321 · change_review_major=2", "none", {"record": "321", "major": 2}),
+            ("", "change-review — n/a — 꺼짐", {"major": None, "reason": "꺼짐"}),
+        ]:
+            out = self.apply(report("done", "ship", artifacts="change=C-0007 · head=9c41e0a" + artifacts,
+                                    checks=checks))
+            text = template.replace("321 major=0", out["CHANGE_REVIEW"])
+            self.assertEqual(dispatch.validate(text), [])
+            self.assertEqual(dispatch.review_summary(text), expected)
+        for bad in ["321 major=-1", "321 major=0\nCHANGE_REVIEW=322 major=0", "n/a — "]:
+            self.assertIsNone(dispatch.review_summary(template.replace("321 major=0", bad)))
+
     def test_ship_done_then_verify_done(self):
         out = self.apply(report("done", "ship", artifacts="change=C-0002 · head=3f2a91c · link=close",
                                 next_input="verify — expected_head=3f2a91c"))
@@ -411,6 +426,31 @@ class HandoffReportTest(RunnerCase):
 
 
 class ChecksGateTest(RunnerCase):
+    def test_compare_tracks_unchanged_lines_across_insertions(self):
+        before = self.write("src-old/demo.py", "same\nold\n")
+        after = self.write("src-new/demo.py", "insert\nsame\nnew\n")
+        old = self.write("old", f"{before}:1: error A\n{before}:2: error B\n")
+        new = self.write("new", f"{after}:2: error A\n{after}:3: error B\n")
+        args = ("checks", "compare", old, new, "--baseline-root", before.parent, "--current-root", after.parent)
+        code, text, _ = self.aw(*args)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.kv(text)["EXISTING"], "1")
+        self.assertEqual(self.kv(text)["NEW"], "1")
+        old.write_text("../outside:1: error A")
+        self.assertEqual(self.aw(*args)[0], 2)
+
+    def test_compare_counts_duplicates_not_just_total_and_never_grants_pass(self):
+        old = self.write("old", "/old/a:4: error A\n/old/a:4: error A\n")
+        new = self.write("new", "/old/a:4: error A\n/old/a:5: error B\n")
+        args = ("checks", "compare", old, new)
+        code, text, _ = self.aw(*args)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.kv(text), {"BASELINE": "2", "CURRENT": "2", "EXISTING": "1", "RESOLVED": "1", "NEW": "1"})
+        self.assertNotIn("error B", text)
+        self.assertIn("NEW=0", self.ok("checks", "compare", old, old))
+        self.assertFalse((self.work(self.key) / "checks-gate.txt").exists())
+        self.assertEqual(self.aw("checks", "compare", old, "missing")[0], 2)
+
     def gate(self, text, *extra, code=0) -> dict:
         rc, out, err = self.aw("checks", "gate", self.key, self.write("impl.md", text), *extra)
         self.assertEqual(rc, code, out + err)
@@ -490,6 +530,20 @@ class TriageTest(RunnerCase):
         gate_line = [ln for ln in raw.splitlines() if ln.startswith("R-1 |")][0]
         self.assertIn("| [unclassified] src/x.py — 머리 없음 |", gate_line)
         self.assertEqual(decision.validate_question_line(gate_line), [])
+
+    def test_combined_history_is_idempotent_and_does_not_resolve_gates(self):
+        auto = r_line(1, "[defect/Major] src/a.py:4 — 빈 값")
+        self.triage([auto])
+        self.triage([auto])
+        args = ("gates", "delegated", self.key, self.write("question.md", D_LINE),
+                "--question-id", "D-1", "--basis-file", self.write("basis", "이번 문구는 권장안을 위임함"))
+        self.assertIn("RECORDED=D-1: 2", self.ok(*args))
+        self.assertEqual(self.aw(*args, "--run-key", "task-0002")[0], 3)
+        history = json.loads(self.ok("gates", "history", self.key))
+        self.assertEqual([row["source"] for row in history], ["auto", "delegated"])
+        self.assertEqual([row["resolution"] for row in history], ["auto_apply", "2"])
+        self.assertIn("위임", history[1]["basis"])
+        self.assertEqual(json.loads(self.ok("status", self.key, "--json"))["history"], history)
 
     def test_only_auto_moves_on(self):
         out, _ = self.triage([r_line(1, "[defect/Major] src/a.py:4 — 빈 값")])

@@ -304,12 +304,12 @@ class RecordTest(GithubTrackerTestBase):
         self.t.edit_comment(key="42", role="analyze", record=rec, body="![a](https://x/a.png)\n")
         self.assertEqual(self.fake()["comments"][rec]["body"], "![a](https://x/a.png)\n")
 
-    def test_comment_on_pr_is_unsupported(self):
-        self.assertTrackerError(1, "unsupported", self.t.comment, key="42", role="ship", rid="43", body="x")
+    def test_comment_on_other_pr_rejected(self):
+        self.assertTrackerError(4, "not-own-change", self.t.comment, key="42", role="ship", rid="43", body="x")
 
-    def test_set_status_is_unsupported_mark(self):
+    def test_set_status_requires_label(self):
         self.assertEqual(self.t.set_status(key="42", role="supervisor", item="42", status="in_progress"),
-                         {"MARK": "unsupported"})
+                         {"MARK": "missing"})
         self.assertTrackerError(4, "not-allowed", self.t.set_status, key="42", role="analyze", item="42",
                                 status="in_progress")
 
@@ -352,10 +352,71 @@ class CliTest(GithubTrackerTestBase):
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("ERROR=not-own-item", r.stdout)
 
-    def test_unsupported_exit_code(self):
+    def test_pr_status_and_failure(self):
         r = self.aw("change-status", "43")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertIn("CHECKS=pass", r.stdout)
+        self.assertIn("MERGEABLE=clean", r.stdout)
+        r = self.aw("change-status", "99")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("ERROR=unsupported", r.stdout)
+        self.assertIn("STATE=unknown", r.stdout)
+
+
+class DeliveryTest(GithubTrackerTestBase):
+    def test_create_link_and_post_review(self):
+        git = ["git", "-C", str(self.repo)]
+        subprocess.run([*git, "init", "-q", "-b", "topic"], check=True)
+        subprocess.run([*git, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "--allow-empty", "-qm", "fixture"], check=True)
+        self.set_state("42", item_id="42", branch="topic", workspace=str(self.repo))
+        create = dict(key="42", role="ship", item="42", title="문구", branch="topic", body="설명", relation="refs")
+        self.assertTrackerError(3, "branch-mismatch", self.t.create_change, base="other", **create)
+        self.assertTrackerError(3, "not-pushed", self.t.create_change, **create)
+        self.write_fake({**self.fake(), "sha": subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()})
+        out = self.t.create_change(**create)
+        self.assertEqual((out["CHANGE"], out["RELATION"]), ("43", "refs"))
+        self.assertIn("Refs #42", self.remote_body("43"))
+        self.assertTrackerError(4, "change-exists", self.t.create_change, **create)
+        self.assertEqual(self.t.link(key="42", role="ship", change="43", item="42", relation="refs")["LINKED"], "yes")
+        comment = self.t.comment(key="42", role="ship", rid="43", body="Major 0건")
+        self.assertEqual(self.t.list_records(rid="43", key="42")[0]["id"], comment["RECORD"])
+        self.assertEqual([j["op"] for j in self.journal()], ["create_change", "comment"])
+        self.t.pull_body(key="42", rid="43")
+        body = self.remote_body("43") + "\n<!-- aw:begin:review -->\n통과\n<!-- aw:end:review -->\n"
+        self.t.push_body(key="42", role="ship", rid="43", body=body)
+        self.assertEqual(self.remote_body("43"), body)
+        self.assertEqual(self.journal()[-1]["target"], "change")
+        self.set_remote_body(body + "추가", n="43")
+        self.assertTrackerError(3, "conflict", self.t.push_body, key="42", role="ship", rid="43", body=body)
+
+    def test_refs_cannot_silently_close_an_issue(self):
+        for body in ("Fixes #42", "Closes o/r#42", "Resolves: #42"):
+            self.assertTrackerError(4, "relation-conflict", self.t.create_change, key="42", role="ship",
+                                    item="42", title="문구", branch="topic", body=body, relation="refs")
+        self.assertEqual(self.journal(), [])
+
+    def test_status_transitions_use_existing_label(self):
+        self.prof["tracker"]["in_progress_label"] = "working"
+        for status in ("in_progress", "done", "open", "closed"):
+            kw = dict(key="42", role="supervisor", item="42", status=status)
+            self.assertEqual(self.t.set_status(**kw)["MARK"], "set")
+            self.assertEqual(self.t.set_status(**kw)["MARK"], "already")
+        self.assertEqual(len(self.journal()), 4)
+        self.assertEqual(len(self.fake()["issues"]["42"]["labels"]), 2)
+
+    def test_ci_is_bound_to_head_and_files_must_be_complete(self):
+        pr = {"state": "OPEN", "isDraft": False, "mergeStateStatus": "CLEAN", "headRefOid": "a",
+              "headRefName": "topic", "baseRefName": "main", "mergedAt": None, "commits": {"nodes": []}}
+        with mock.patch.object(self.t, "_api", return_value={"data": {"repository": {"pullRequest": pr}}}):
+            for oid, status, want in [("a", "FAILURE", "fail"), ("a", "PENDING", "pending"),
+                                      ("b", "SUCCESS", "unknown"), ("a", None, "none")]:
+                pr["commits"]["nodes"] = [{"commit": {"oid": oid, "statusCheckRollup": {"state": status} if status else None}}]
+                self.assertEqual(self.t.change_status("43")["CHECKS"], want)
+        meta = {"changed_files": 2, "head": {"sha": "a"}, "base": {"sha": "b"}}
+        pages = [[{"filename": "one"}], [{"filename": "two"}]]
+        with mock.patch.object(self.t, "_api", side_effect=[meta, pages, meta, meta, pages[:1], meta]):
+            self.assertEqual(self.t.changed_files("43"), ["one", "two"])
+            self.assertTrackerError(1, "source", self.t.changed_files, "43")
 
 
 if __name__ == "__main__":

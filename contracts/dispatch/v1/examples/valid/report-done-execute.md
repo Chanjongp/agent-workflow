@@ -3,6 +3,7 @@ DONE
 HEAD=9c41e0a
 CHANGE=C-0007
 VERIFIED=9c41e0a
+CHANGE_REVIEW=321 major=0
 FOLLOWUPS=1 — C-0007 본문 리뷰 기록 블록
 LEDGER=/work/sample/new-order-export/ledger.md
 STATUS: done

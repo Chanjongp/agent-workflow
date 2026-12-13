@@ -232,6 +232,35 @@ class WorkerTest(OrcaTestBase):
         self.assertEqual(self.b.task_get(task)["status"], "ready")
         self.assertFalse([c for c in self.fake()["calls"] if c[0] == "worker-start"])
 
+    def test_done_survives_restart_and_retries_without_second_send(self):
+        task, worker = self.started_task()
+        body = "FAILED 테스트\n"
+        out = self.backend().msg_worker_done(body, task=task)
+        retried = self.backend().msg_worker_done(body, task=task)
+        self.assertEqual((retried["MSG"], retried["EXISTING"]), (out["MSG"], "yes"))
+        self.assertCode(3, "done-conflict", self.b.msg_worker_done, "FAILED 변경", task=task)
+        self.assertCode(3, "dispatch-mismatch", self.b.msg_worker_done, body, task="other", frm=worker)
+        calls = [c for c in self.fake()["calls"] if c[0] == "send"]
+        self.assertEqual(len(calls), 1)
+        self.assertIn(worker, calls[0])
+
+    def test_done_refuses_ambiguous_attempt_and_unknown_delivery(self):
+        task, worker = self.started_task()
+        self.b._ledger_put("dispatches", ["another"], {"task": task, "run": self.run})
+        self.assertCode(3, "ambiguous-dispatch", self.b.msg_worker_done, "FAILED 중단", task=task)
+        with mock.patch.object(self.b, "_call_with_file", side_effect=BackendError(1, "source", "timeout")):
+            self.assertCode(1, "source", self.b.msg_worker_done, "FAILED 중단", task=task, frm=worker)
+        self.assertCode(3, "done-unknown", self.backend().msg_worker_done, "FAILED 중단", task=task, frm=worker)
+        self.assertFalse([c for c in self.fake()["calls"] if c[0] == "send"])
+
+    def test_lost_done_response_is_reconciled(self):
+        task, worker = self.started_task()
+        body = "FAILED 테스트\n"
+        with mock.patch.object(orca, "find_id", return_value=None):
+            self.assertCode(3, "done-unknown", self.b.msg_worker_done, body, task=task)
+        self.assertEqual(self.backend().msg_worker_done(body, task=task)["EXISTING"], "yes")
+        self.assertEqual(len([c for c in self.fake()["calls"] if c[0] == "send"]), 1)
+
     def test_start_args_busy_show_and_done(self):
         ws = Path(self.tmp.name) / "ws"
         task, worker = self.started_task(stage="run", extra=f"WORKSPACE: {ws}\nMODELS: runner=deep\n")
@@ -462,6 +491,21 @@ class CliTest(OrcaTestBase):
         env = {**os.environ, "AW_SESSION": self.b.need_session()}
         r = subprocess.run([*AW, *args], capture_output=True, text=True, cwd=self.tmp.name, env=env)
         return r.returncode, r.stdout
+
+    def test_dispatch_review_reaches_supervisor_once(self):
+        task, worker = self.started_task(stage="run")
+        template = REPO_ROOT / "contracts/dispatch/v1/examples/valid/report-done-execute.md"
+        path = Path(self.tmp.name) / "done.md"
+        path.write_text(template.read_text().split("\n", 1)[1])
+        for _ in range(2):
+            code, output = self.aw("msg", "done", task, str(path))
+            self.assertEqual(code, 0, output)
+        code, output = self.aw("msg", "inbox", "--run", self.run, "--json")
+        self.assertEqual(code, 0, output)
+        rows = [r for r in json.loads(output) if r["type"] == "done"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["from"], worker)
+        self.assertEqual(rows[0]["change_review"], {"record": "321", "major": 0})
 
     def test_cli_flow(self):
         spec = Path(self.tmp.name) / "dispatch.txt"

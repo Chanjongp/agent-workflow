@@ -15,6 +15,7 @@ from pathlib import Path
 from . import handoff as handoff_mod
 from . import ledger as ledger_mod
 from . import state as state_mod
+from .contracts import dispatch as dispatch_c
 from .contracts import decision as decision_c
 from .contracts import gate as gate_c
 from .contracts import role_input as role_input_c
@@ -466,6 +467,8 @@ def apply_report(prof: dict, key: str, text: str, *, stage: str | None = None, s
         out["rollback_input_file"] = str(_write_rollback_input(state_mod.work_dir_of(prof, new), rk,
                                                                res["value"], rep))
     out.update(next=nxt, kind=kind, dispatch=dispatch, question=question)
+    if sg == "ship" and st == "done":
+        out["change_review"] = dispatch_c.review_value(rep.artifacts, rep.checks)
     if question:
         out["errors"] = decision_c.validate_question_line(question)
 
@@ -689,6 +692,7 @@ def triage(prof: dict, key: str, text: str, *, reasked: bool = False, round_k: i
     auto = bool(limits["review_auto_triage"])
     buckets = {b: [] for b in ("gate", "auto_apply", "auto_ignore", "followup", "reask")}
     rules, gate_lines, seen, verdicts = [], [], set(), []
+    history = []
     for raw in text.splitlines():
         if not decision_c.is_question_line(raw):
             continue
@@ -701,6 +705,10 @@ def triage(prof: dict, key: str, text: str, *, reasked: bool = False, round_k: i
             _judge(qid, q, k, int(limits["review_followup_round"]), reasked)
         buckets[verdict].append(qid)
         verdicts.append((qid, verdict))
+        if verdict in ("auto_apply", "auto_ignore", "followup"):
+            history.append({"source": "auto", "question_id": qid, "round": k, "line": q["line"],
+                            "basis": f"review-triage {rule} · {q['cls']}/{q['severity']} · 권장 {q['recommend']}",
+                            "resolution": verdict})
         rules.append(f"{qid} → {verdict} ({rule})")
         if verdict == "gate":
             line = q["line"] if q else _item(raw)
@@ -718,7 +726,7 @@ def triage(prof: dict, key: str, text: str, *, reasked: bool = False, round_k: i
     else:
         nxt = stage_after(prof, "ship") or "security"
     return {"round": k, **buckets, "next": nxt, "rules": rules, "gate_lines": gate_lines,
-            "auto_handled": ", ".join(handled)}
+            "history": history, "auto_handled": ", ".join(handled)}
 
 
 

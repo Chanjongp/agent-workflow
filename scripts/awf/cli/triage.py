@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .. import runner
+from .. import progress, runner
 from ._util import emit, guarded, load_profile
 
 
@@ -16,14 +16,17 @@ def register(sub) -> None:
     p = sub.add_parser("triage", help="리뷰 지적 자동 판정")
     p.add_argument("key")
     p.add_argument("file")
+    p.add_argument("--run-key")
     p.add_argument("--reasked", action="store_true", help="머리 없는 지적을 ship 에 이미 한 번 다시 받았다")
     p.add_argument("--round", type=int, help="리뷰 회차(기본: rollbacks.review + 1)")
     p.set_defaults(func=guarded(run))
 
 
 def run(args) -> int:
-    out = runner.triage(load_profile(args, slug=args.key), args.key, Path(args.file).read_text(encoding="utf-8"),
+    prof = load_profile(args, slug=args.key)
+    out = runner.triage(prof, args.key, Path(args.file).read_text(encoding="utf-8"),
                         reasked=args.reasked, round_k=args.round)
+    progress.record(prof, args.key, out["history"], args.run_key)
     for rule in out["rules"]:
         print(rule)
     emit(round=out["round"], gate=out["gate"], auto_apply=out["auto_apply"], auto_ignore=out["auto_ignore"],

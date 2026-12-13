@@ -829,6 +829,9 @@ def parse_headless_result(stdout: str) -> dict:
     if isinstance(usage, dict):
         with contextlib.suppress(TypeError, ValueError):
             out["TOKENS"] = sum(int(usage.get(k) or 0) for k in USAGE_KEYS)
+            out["CACHED_TOKENS"] = int(usage.get("cache_read_input_tokens") or 0)
+            if "output_tokens" in usage:
+                out["OUTPUT_TOKENS"] = int(usage["output_tokens"])
     if isinstance(data.get("result"), str):
         out["_result"] = data["result"]
     return out
@@ -854,8 +857,9 @@ def headless_run(prompt_file: str, workspace: str, out_dir: str, *, name: str = 
         output = out_dir / f"{name}.out.md"
         fsutil.atomic_write(output, parsed["_result"])
         out["OUTPUT"] = str(output)
-    if "TOKENS" in parsed:
-        out["TOKENS"] = parsed["TOKENS"]
+    for key in ("TOKENS", "CACHED_TOKENS", "OUTPUT_TOKENS"):
+        if key in parsed:
+            out[key] = parsed[key]
     if proc.returncode != 0:
         out["ERROR"] = "runtime"
     return out

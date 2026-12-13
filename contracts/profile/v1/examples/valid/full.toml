@@ -14,6 +14,7 @@ cir_dir = "{knowledge_dir}/cir"
 worktree_root = "~/work/{project}/_worktrees"
 
 [tracker]
+in_progress_label = "working"
 kind = "local"
 hierarchy = ["feature", "task"]
 items_dir = "~/.local/state/agent-workflow/todo-app/tracker"

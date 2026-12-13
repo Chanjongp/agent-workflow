@@ -49,6 +49,33 @@ class HealthTest(BackendTestBase):
         self.b.msg_reply(qid, ans)
         self.assertEqual(health.check(self.prof, self.b)["health"], "ok")
 
+    def test_supervisor_hold_does_not_replace_runner_state(self):
+        from awf import progress
+        key = "W-0002"
+        state.init(self.prof, key, route="standard", title="문구")
+        state.set_values(self.prof, key, [("stage", "security"), ("status", "waiting")])
+        task = self.b.task_create(item=key, stage="merge", change="C-0001")["TASK"]
+        text = "merge W-0002 C-0001 — 검사를 통과했습니다. 판정해 주세요."
+        gate = self.b.gate_create(self.b.build_gates(item=key, kind="merge", text=text, task=task)[0])["GATE"]
+        self.assertEqual(progress.snapshot(self.b, key, self.run)["current"], ["merge/pending"])
+        self.b.gate_resolve(gate, "hold")
+        self.b.task_update(task, status="blocked", result="hold")
+        out = progress.snapshot(self.b, key, self.run)
+        self.assertEqual(out["current"], ["merge/blocked/hold"])
+        self.assertEqual(out["history"][0]["resolution"], "hold")
+        self.assertEqual(out["runner"]["stage"], "security")
+        self.assertEqual(state.read(self.prof, key)["status"], "waiting")
+
+    def test_unavailable_change_is_a_finding(self):
+        self.b.task_create(item="W-0002", stage="security", change="57")
+        self.prof["tracker"]["kind"] = "github"
+        with mock.patch.object(health, "open_tracker") as opened:
+            opened.return_value.change_status.return_value = {"STATE": "unknown"}
+            out = health.check(self.prof, self.b)
+            opened.return_value.change_status.assert_called_once_with("57")
+        self.assertEqual(self.kinds(out), [("CHANGE_UNCHECKED", "57")])
+        self.assertEqual(out["health"], "findings")
+
     def test_merged_and_closed_changes(self):
         t = LocalTracker(self.prof)
         merged = t._create("change", {"item": "W-0002", "key": "W-0002", "status": "merged",

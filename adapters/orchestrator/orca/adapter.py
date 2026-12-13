@@ -15,6 +15,7 @@ orca 에 없는 값은 이렇게 둔다.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -277,11 +278,11 @@ class OrcaBackend(BackendBase):
             data = fsutil.read_json(self.ledger_path)
         except (OSError, ValueError):
             data = {}
-        for section in ("handled", "answered", "ops", "started"):
+        for section in ("handled", "answered", "ops", "started", "dispatches"):
             data.setdefault(section, {})
         return data
 
-    def _ledger_put(self, section: str, ids: list[str], value: str) -> None:
+    def _ledger_put(self, section: str, ids: list[str], value: str | dict) -> None:
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             with fsutil.file_lock(self.ledger_path):
@@ -632,6 +633,7 @@ class OrcaBackend(BackendBase):
         if not worker:
             raise BackendError(1, "source", "worker-start 결과에서 Dispatch ID 를 찾지 못했다")
         at = self.now()
+        self._ledger_put("dispatches", [worker], {"task": task, "run": t["run"]})
         self._ledger_put("started", [worker], at)
         self._op_put("worker", op_key, worker)
         return {"WORKER": worker, "TASK": task, "STARTED_AT": at}
@@ -876,16 +878,55 @@ class OrcaBackend(BackendBase):
         outcome = outcome or ("failed" if word in ("BLOCKED", "FAILED") else "succeeded")
         if outcome not in ("succeeded", "failed"):
             raise BackendError(2, "usage", "outcome 은 succeeded · failed 다")
-        args = ["--type", "worker_done", "--outcome", outcome, "--subject", "done"]
-        if task:
-            args += ["--task-id", task]
-        if frm:
-            args += ["--dispatch-id", frm]
-        r = self._call_with_file("send", "--body-file", body, *args)
-        out = {"MSG": find_id(r, "msg") or "", "TASK": task or "", "OUTCOME": outcome}
-        # 워커는 task-update 를 할 수 없다(orca: run_required). orca 가 worker_done 으로 Task 를 끝내고 result 에
-        # 보고를 JSON 으로 남긴다. 읽을 때 result_code 가 코드로 바꾸고, 비어 있으면 감독이 처리할 때 채운다.
-        return out
+        links = self._ledger()["dispatches"]
+        known = [wid for wid, link in links.items() if link["task"] == task]
+        if not frm:
+            if len(known) != 1:
+                raise BackendError(3, "ambiguous-dispatch", "기동 때 받은 워커 ID 를 --from 으로 지정한다")
+            frm = known[0]
+        link = links.get(frm)
+        if link is None:  # 기동 기록이 없는 이전 버전의 워커
+            raw = self.call("worker-show", "--dispatch", frm)
+            link = {"task": raw.get("taskId"), "run": raw.get("runId")}
+        if not link["run"] or not link["task"] or (task and link["task"] != task):
+            raise BackendError(3, "dispatch-mismatch", "완료 보고의 Task 와 워커가 다르다")
+        task = link["task"]
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        name = hashlib.sha256(frm.encode()).hexdigest()
+        path = self.ledger_path.parent / "orca-done" / f"{name}.json"
+        with fsutil.file_lock(path):
+            receipt = {"task": task, "outcome": outcome, "digest": digest}
+            if path.exists():
+                old = fsutil.read_json(path)
+                if any(old.get(k) != v for k, v in receipt.items()):
+                    raise BackendError(3, "done-conflict", "같은 워커의 기존 완료 보고와 다르다")
+                msg = old.get("msg")
+                if not msg:
+                    # 응답을 잃었으면 같은 실행의 받은 편지함만 대조한다. 새 전송을 추측하지 않는다.
+                    self._cache.clear()
+                    msg = next((m["id"] for m in self._messages(link["run"])
+                                if m["type"] == "done" and m["from"] == frm and m["task"] == task
+                                and m["outcome"] == outcome and m["body"] == body), None)
+                    if not msg:
+                        raise BackendError(3, "done-unknown", "전송 결과가 불명확하다. 기존 Run 의 수신 기록을 확인한다")
+                out = {"EXISTING": "yes"}
+            else:
+                fsutil.write_json(path, receipt)
+                try:
+                    result = self._call_with_file("send", "--body-file", body, "--type", "worker_done",
+                                                  "--outcome", outcome, "--subject", "done",
+                                                  "--task-id", task, "--dispatch-id", frm)
+                except BackendError as exc:
+                    if exc.extra.get("ORCA_ERROR") in ("missing_dispatch_id", "missing_task_id",
+                                                       "dispatch_not_found", "invalid_outcome"):
+                        path.unlink()  # 서버가 전송을 거부했다.
+                    raise
+                msg = find_id(result, "msg")
+                if not msg:
+                    raise BackendError(3, "done-unknown", "완료 메시지 ID 가 없다. 같은 보고로 수신 기록을 확인한다")
+                out = {}
+            fsutil.write_json(path, {**receipt, "msg": msg})
+            return {**out, "MSG": msg, "TASK": task, "OUTCOME": outcome}
 
     # ------------------------------------------------------------ 게이트
 

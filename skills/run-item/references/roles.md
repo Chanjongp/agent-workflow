@@ -45,7 +45,7 @@ ship 입력에는 `REVIEW_ROUND` 와 `REVIEW_MODELS` 가 늘 들어간다(자동
 ## 띄우기
 
 1. 등급을 정한다. 기동 명세 `MODELS` 의 역할 등급이 먼저고, 없으면 역할 정의의 `tier` 다. runtime/v1 `model_for` 로 모델을 정하고 `spawn_role` 호출 때 고정한다. 역할 정의는 등급만 갖고 모델은 상속으로 둔다. 인계 · 재시도로 다시 띄울 때도 같은 등급 · 모델을 쓴다.
-2. runtime/v1 `spawn_role`(`role` · `instance` · `input` · `tier` · `workspace`)로 띄운다. 작업 공간 경로는 절대 경로로 준다. 현재 세션의 런타임에 맞는 호출과 재개 방법을 고른다. [runtime/v1 어댑터 대응](../../../contracts/runtime/v1/README.md#어댑터-대응).
+2. `check_role`을 지원하면 `aw runtime check_role --role <역할> --workspace <작업 공간>`으로 먼저 정의를 확인한다. runtime/v1 `spawn_role`(`role` · `instance` · `input` · `tier` · `workspace`)로 띄운다. 작업 공간 경로는 절대 경로로 준다. 현재 세션의 런타임에 맞는 호출과 재개 방법을 고른다. [runtime/v1 어댑터 대응](../../../contracts/runtime/v1/README.md#어댑터-대응).
 3. 역할이 끝날 때까지 포그라운드로 기다린다. 기다리는 동안 다른 일을 하지 않는다.
 4. 역할의 마지막 메시지(`OUTPUT`)를 `<work_dir>/reports/<인스턴스>-<n>.md` 로 저장한다.
 5. `spawn_role` 이 `2 no-role` 이면 멈추고 역할 정의 설치(runtime/v1 `install_guard`)를 안내한다. `GUARD=unsupported` 면 입력 블록 뒤 사람 글로 쓰기 범위를 묶고, ledger 에 가드 없음을 남긴다.

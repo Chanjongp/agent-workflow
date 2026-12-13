@@ -1,16 +1,16 @@
-"""github 트래커 어댑터(tracker/v1) 1단계: analyze 연산과 verify 의 AC 체크.
+"""github 트래커 어댑터(tracker/v1) 작업 항목과 전달물.
 
 대응표: adapters/tracker/github/README.md. 계약: contracts/tracker/v1/README.md.
 gh CLI 를 subprocess 로 부른다. 명령은 환경 변수 AW_GH(기본 gh)다. 테스트는 가짜 gh 를 가리킨다.
-모든 호출에 --repo 를 붙인다.
+모든 호출은 대상 저장소를 지정한다.
 
 - 작업 항목 ID 는 이슈 번호, 기록 ID 는 댓글 ID 다. 둘 다 숫자라 ID 모양으로 대상을 가리지 않는다.
-  기록은 edit_comment 와 pull_body(target="record")로만 가리킨다. PR 번호는 unsupported 로 거부한다.
+  기록은 edit_comment 와 pull_body(target="record")로만 가리킨다. 이슈와 PR 은 원격 응답으로 구분한다.
 - 갱신 표지는 원격 본문의 해시다(updatedAt 이 아니다). 이슈 updatedAt 은 댓글 · 라벨에도 바뀌어
   계획 기록을 단 직후의 push 가 거짓 충돌이 되기 때문이다.
 - github 이슈 편집에는 조건부 쓰기가 없다. 쓰기 직전에 원격을 다시 받아 비교하지만, 그 뒤 쓰기까지의
   짧은 구간에 사람이 고친 본문은 덮일 수 있다(README 알려진 함정).
-- ship 연산(create_change · link · change_status · changed_files · merge)과 create_item · 목록은 2단계다.
+- 머지, 새 이슈 생성과 전체 목록은 지원하지 않는다.
 """
 
 from __future__ import annotations
@@ -21,9 +21,10 @@ import re
 import shlex
 import subprocess
 import tempfile
+from urllib.parse import quote
 from pathlib import Path
 
-from awf import bodyguard, fsutil
+from awf import bodyguard, fsutil, state
 from awf.tracker_base import D_ID_RE, STATUSES, TrackerBase, TrackerError, apply_check, apply_decision, decision_value
 
 NUM_RE = re.compile(r"^[0-9]+$")
@@ -97,13 +98,17 @@ class GithubTracker(TrackerBase):
             raise TrackerError(2, "bad-id", f"github 이슈 번호 · 댓글 ID 는 숫자다: {rid}")
         return rid
 
-    def _issue(self, rid: str) -> dict:
+    def _target(self, rid: str) -> dict:
         n = self._num(rid)
         data = self._api(f"repos/{self.repo}/issues/{n}")
         if not isinstance(data, dict):
             raise TrackerError(1, "source", f"이슈 #{n} 응답 꼴이 다르다")
+        return data
+
+    def _issue(self, rid: str) -> dict:
+        data = self._target(rid)
         if data.get("pull_request"):
-            raise TrackerError(1, "unsupported", f"#{n} 는 PR 이다. 전달물 연산은 github 어댑터 2단계에서 구현한다")
+            raise TrackerError(1, "unsupported", f"#{rid} 는 작업 항목이 아니라 PR 이다")
         return data
 
     def _comment(self, record: str) -> dict:
@@ -202,7 +207,10 @@ class GithubTracker(TrackerBase):
         if target == "record":
             body = self._body(self._comment(rid))
         elif target == "item":
-            body = self._body(self._issue(rid))
+            data = self._target(rid)
+            if data.get("pull_request"):
+                target = "change"
+            body = self._body(data)
         else:
             raise self.unsupported(f"pull_body({target})")
         wd = self._work_dir(key, rid, work_dir)
@@ -229,7 +237,7 @@ class GithubTracker(TrackerBase):
 
     def list_records(self, *, rid: str, key: str | None = None, full: bool = False) -> list[dict]:
         n = self._num(rid)
-        self._issue(n)
+        self._target(n)
         pages = self._api(f"repos/{self.repo}/issues/{n}/comments", "--paginate", "--slurp")
         if not isinstance(pages, list):
             raise TrackerError(1, "source", "댓글 목록 응답 꼴이 다르다")
@@ -255,14 +263,25 @@ class GithubTracker(TrackerBase):
         self._need(key, role)
         self._role_may("push_body", role)
         n = self._num(rid)
-        self._own_item(key, n)
+        data = self._target(n)
+        target = "change" if data.get("pull_request") else "item"
+        if target == "change":
+            self._own_change(key, n)
+        else:
+            self._own_item(key, n)
         wd = self._work_dir(key, n, work_dir)
-        current = self._body(self._issue(n))
-        original, base = self._pulled_original(wd, n, base_updated, current)
+        current = self._body(data)
+        original, base = self._pulled_original(wd, n, base_updated, current, target)
         self._guard_body(original, body, base, bodyguard.updated_marker(current))
-        remote = self._edit_issue_body(n, body, attachments, base_dir)
-        self._journal_add(key, role, "push_body", "item", n)
-        _, marker = self._save_pulled(wd, n, remote)
+        if target == "change":
+            self._with_body_file(body, lambda f: self._run(
+                ["pr", "edit", n, "--repo", self.repo, "--body-file", f, *self._attach_args(attachments)],
+                cwd=base_dir or os.getcwd(), partial=bool(attachments)))
+            remote = self._body(self._target(n))
+        else:
+            remote = self._edit_issue_body(n, body, attachments, base_dir)
+        self._journal_add(key, role, "push_body", target, n, location=data.get("html_url"))
+        _, marker = self._save_pulled(wd, n, remote, target)
         out = {"UPDATED_AT": marker}
         missing = self._missing(remote, attachments)
         if missing:
@@ -303,9 +322,13 @@ class GithubTracker(TrackerBase):
         self._need(key, role)
         self._role_may("comment", role)
         n = self._num(rid)
-        self._issue(n)
+        is_pr = bool(self._target(n).get("pull_request"))
+        if is_pr:
+            self._own_change(key, n)
+        else:
+            self._own_item(key, n)
         out_text = self._with_body_file(body, lambda f: self._run(
-            ["issue", "comment", n, "--repo", self.repo, "--body-file", f, *self._attach_args(attachments)],
+            ["pr" if is_pr else "issue", "comment", n, "--repo", self.repo, "--body-file", f, *self._attach_args(attachments)],
             cwd=base_dir or os.getcwd(), partial=bool(attachments)))
         m = COMMENT_URL_RE.search(out_text)
         if not m:
@@ -338,30 +361,186 @@ class GithubTracker(TrackerBase):
         self._journal_add(key, role, "edit_comment", "record", cid, location=data.get("html_url", ""))
         return {"RECORD": cid, "UPDATED_AT": bodyguard.updated_marker(remote)}
 
+    def _own_change(self, key: str, n: str) -> None:
+        if n != str(self.state(key).get("change_ref")) and not self._journal_has(key, "create_change", n):
+            raise TrackerError(4, "not-own-change", f"#{n} 는 이 키의 전달물이 아니다")
+
     def set_status(self, *, key: str | None, role: str, item: str, status: str) -> dict:
         if not role:
             raise TrackerError(2, "usage", "role 이 필요하다")
         self._role_may("set_status", role)
         if status not in STATUSES:
             raise TrackerError(2, "usage", f"status 는 {', '.join(STATUSES)} 중 하나다")
-        return {"MARK": "unsupported"}
+        n = self._num(item)
+        key = key or n
+        self._own_item(key, n)
+        current = self.get_item(n)
+        if current["status"] == status:
+            return {"MARK": "already"}
+        path = f"repos/{self.repo}/issues/{n}"
+        label = self.prof["tracker"].get("in_progress_label")
+        if status == "in_progress":
+            if not label:
+                return {"MARK": "missing"}
+            try:
+                self._api(f"repos/{self.repo}/labels/{quote(label, safe='')}")
+            except TrackerError as exc:
+                if exc.error == "not-found":
+                    return {"MARK": "missing"}
+                raise
+        if status in ("done", "closed"):
+            reason = "completed" if status == "done" else "not_planned"
+            self._api(path, "-X", "PATCH", "-f", "state=closed", "-f", f"state_reason={reason}")
+        elif current["status"] in ("done", "closed"):
+            self._api(path, "-X", "PATCH", "-f", "state=open", "-f", "state_reason=reopened")
+        if status == "in_progress" and label not in current["labels"]:
+            self._api(f"{path}/labels", "-X", "POST", "-f", f"labels[]={label}")
+        elif status != "in_progress" and label and label in current["labels"]:
+            self._api(f"{path}/labels/{quote(label, safe='')}", "-X", "DELETE")
+        self._journal_add(key, role, "set_status", "item", n)
+        if self.get_item(n)["status"] != status:
+            raise TrackerError(3, "conflict", "원격 이슈 상태를 재확인한다")
+        return {"MARK": "set"}
 
-    # ------------------------------------------------------------ 2단계(미구현)
+    # ------------------------------------------------------------ 전달물
+
+    @staticmethod
+    def _linked_body(body: str, n: str, relation: str) -> str:
+        if relation not in ("closes", "refs"):
+            raise TrackerError(2, "usage", "연결은 closes 또는 refs 다")
+        closing = r"(?i)\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s*:?\s+(?:[\w.-]+/[\w.-]+)?#"
+        if relation == "refs" and re.search(closing + n + r"\b", body):
+            raise TrackerError(4, "relation-conflict", "참조 대상 이슈를 닫는 문구가 있다")
+        line = f"{relation.capitalize()} #{n}"
+        if line.lower() in {s.strip().lower() for s in body.splitlines()}:
+            return body
+        return body.rstrip() + "\n\n" + line + "\n"
+
+    def create_change(self, *, key: str, role: str, item: str | None, title: str, body: str, branch: str,
+                      base: str | None = None, relation: str | None = None, workspace: str | None = None) -> dict:
+        self._need(key, role)
+        self._role_may("create_change", role)
+        if item:
+            n = self._num(item)
+            self._own_item(key, n)
+            self._issue(n)
+            relation = relation or "closes"
+            body = self._linked_body(body, n, relation)
+        elif relation:
+            raise TrackerError(2, "usage", "작업 항목이 없으면 relation 을 쓰지 않는다")
+        try:
+            state.check_key(key)
+        except state.StateError as exc:
+            raise TrackerError(2, "usage", "잘못된 작업 키") from exc
+        expected = self.prof["vcs"]["base_branch"]
+        with fsutil.file_lock(self.journal_dir / f"{key}.create"):
+            st = self.state(key)
+            if st.get("change_ref") or self._journal_has(key, "create_change"):
+                raise TrackerError(4, "change-exists", "이 키의 전달물이 이미 있다")
+            ws = workspace or st.get("workspace") or self.project_root
+            local = subprocess.run(["git", "-C", str(ws), "status", "--porcelain=v2", "--branch",
+                                    "--untracked-files=no"], text=True, capture_output=True)
+            fields = {line.split()[1]: line.split()[2] for line in local.stdout.splitlines()
+                      if line.startswith("# branch.") and len(line.split()) >= 3}
+            if (local.returncode or fields.get("branch.head") != branch or branch != st.get("branch")
+                    or (base and base != expected) or branch == expected):
+                raise TrackerError(3, "branch-mismatch", "상태 · 작업 공간 · 기준 브랜치를 확인한다")
+            try:
+                remote = self._api(f"repos/{self.repo}/git/ref/heads/{quote(branch, safe='/')}")
+            except TrackerError as exc:
+                if exc.error == "not-found":
+                    raise TrackerError(3, "not-pushed", "원격 브랜치가 없다") from exc
+                raise
+            remote_sha = (remote.get("object") or {}).get("sha") if isinstance(remote, dict) else None
+            if not fields.get("branch.oid") or remote_sha != fields["branch.oid"]:
+                raise TrackerError(3, "not-pushed", "로컬 HEAD 와 원격 브랜치가 다르다")
+            result = self._with_body_file(body, lambda path: self._api(
+                f"repos/{self.repo}/pulls", "-X", "POST", "-f", f"title={title}", "-F", f"body=@{path}",
+                "-f", f"base={expected}", "-f", f"head={branch}"))
+            if not isinstance(result, dict) or not result.get("number") or not result.get("html_url"):
+                raise TrackerError(1, "source", "생성 결과를 모르므로 원격 PR 을 확인한다")
+            change, url = str(result["number"]), result["html_url"]
+            self._journal_add(key, role, "create_change", "change", change, location=url)
+            if (result.get("head") or {}).get("sha") != fields["branch.oid"]:
+                raise TrackerError(3, "head-moved", "PR 생성 도중 머리가 바뀌었다", CHANGE=change)
+            return {"CHANGE": change, "LOCATION": url, "RELATION": relation or "none"}
+
+    def link(self, *, key: str, role: str, change: str, item: str, relation: str = "closes") -> dict:
+        self._need(key, role)
+        self._role_may("link", role)
+        n, issue = self._num(change), self._num(item)
+        self._own_change(key, n)
+        self._own_item(key, issue)
+        self._issue(issue)
+        path = f"repos/{self.repo}/pulls/{n}"
+        original = self._body(self._api(path))
+        updated = self._linked_body(original, issue, relation)
+        if updated != original:
+            if self._body(self._api(path)) != original:
+                raise TrackerError(3, "conflict", "연결 중 PR 본문이 바뀌었다")
+            self._with_body_file(updated, lambda f: self._api(path, "-X", "PATCH", "-F", f"body=@{f}"))
+            self._journal_add(key, role, "link", "change", n, location=f"https://github.com/{self.repo}/pull/{n}")
+        actual = self._body(self._api(path))
+        linked = self._linked_body(actual, issue, relation) == actual
+        if linked and relation == "closes":
+            links = self._run(["issue", "view", issue, "--repo", self.repo,
+                               "--json", "closedByPullRequestsReferences",
+                               "--jq", ".closedByPullRequestsReferences[].number"])
+            linked = n in links.splitlines()
+        return {"LINKED": "yes" if linked else "no", "RELATION": relation}
+
+    def change_status(self, change: str) -> dict:
+        n = self._num(change)
+        owner, name = self.repo.split("/", 1)
+        query = """query($owner:String!, $name:String!, $number:Int!) {
+          repository(owner:$owner, name:$name) {
+            pullRequest(number:$number) {
+              state isDraft mergeStateStatus headRefOid headRefName baseRefName mergedAt
+              commits(last:1) { nodes { commit { oid statusCheckRollup { state } } } }
+            }
+          }
+        }"""
+        try:
+            data = self._api("graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}",
+                             "-F", f"number={n}")
+            pr = data["data"]["repository"]["pullRequest"]
+            head = pr["headRefOid"]
+            nodes = pr["commits"]["nodes"]
+            commit = nodes[0]["commit"] if nodes else {}
+            checks = "unknown"
+            if head and commit.get("oid") == head:
+                rollup = commit["statusCheckRollup"]
+                checks = "none" if rollup is None else {
+                    "SUCCESS": "pass", "FAILURE": "fail", "ERROR": "fail",
+                    "PENDING": "pending", "EXPECTED": "pending"}.get(rollup["state"], "unknown")
+            mergeable = {"CLEAN": "clean", "DIRTY": "conflict", "BEHIND": "behind", "BLOCKED": "blocked",
+                         "DRAFT": "blocked", "UNSTABLE": "blocked", "HAS_HOOKS": "blocked"}.get(
+                             pr["mergeStateStatus"], "unknown")
+            if checks in ("pending", "unknown") and mergeable == "clean":
+                mergeable = "unknown"
+            return {"STATE": pr["state"].lower(), "HEAD": head, "BRANCH": pr["headRefName"],
+                    "BASE": pr["baseRefName"], "MERGED_AT": pr["mergedAt"] or "", "CHECKS": checks,
+                    "MERGEABLE": "blocked" if pr["isDraft"] or checks == "fail" else mergeable}
+        except (TrackerError, KeyError, TypeError, AttributeError) as exc:
+            raise TrackerError(1, "source", "전달물 상태를 확인하지 못했다", STATE="unknown") from exc
+
+    def changed_files(self, change: str) -> list[str]:
+        path = f"repos/{self.repo}/pulls/{self._num(change)}"
+        before = self._api(path)
+        pages = self._api(f"{path}/files?per_page=100", "--paginate", "--slurp")
+        after = self._api(path)
+        try:
+            files = [row["filename"] for page in pages for row in page]
+            complete = len(files) == len(set(files)) == before["changed_files"] == after["changed_files"]
+            stable = all(before[side]["sha"] == after[side]["sha"] for side in ("head", "base"))
+        except (TypeError, KeyError) as exc:
+            raise TrackerError(1, "source", "파일 목록 응답이 올바르지 않다") from exc
+        if not complete or not stable:
+            raise TrackerError(1, "source", "파일 목록이 잘렸거나 조회 중 커밋이 바뀌었다")
+        return files
 
     def create_item(self, **_kw) -> dict:
         raise self.unsupported("create_item")
-
-    def create_change(self, **_kw) -> dict:
-        raise self.unsupported("create_change")
-
-    def link(self, **_kw) -> dict:
-        raise self.unsupported("link")
-
-    def change_status(self, change: str) -> dict:
-        raise self.unsupported("change_status")
-
-    def changed_files(self, change: str) -> list[str]:
-        raise self.unsupported("changed_files")
 
     def merge(self, **_kw) -> dict:
         raise self.unsupported("merge")

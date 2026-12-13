@@ -33,8 +33,10 @@ from pathlib import Path
 
 from . import backend_base as bb
 from . import board_decisions, fsutil, state
+from .tracker_base import open_tracker, TrackerError
 
-FINDING_KINDS = ("BOARD_DECISION", "STALLED", "UNGATED_ASK", "ANSWER_UNSENT", "MERGED_OPEN", "CLOSED_OPEN", "FOLLOWUP_MISSING")
+FINDING_KINDS = ("BOARD_DECISION", "STALLED", "UNGATED_ASK", "ANSWER_UNSENT", "MERGED_OPEN", "CLOSED_OPEN",
+                 "CHANGE_UNCHECKED", "FOLLOWUP_MISSING")
 CHANGE_GATE_KINDS = {"security", "merge"}
 DEFAULT_GRACE = {"stall_grace_min": 20, "ask_grace_min": 10}
 
@@ -97,25 +99,23 @@ def _missing_followups(prof: dict, tasks: list[dict], pending: list[dict], task_
 
 
 class _Changes:
-    """전달물 상태 읽기(local 트래커만). 읽지 못하면 None."""
+    """한 번의 점검에서 전달물마다 한 번만 조회한다."""
 
     def __init__(self, prof: dict):
-        self.kind = (prof.get("tracker") or {}).get("kind", "local")
-        self.tracker = None
+        self.prof = prof
         self.unchecked: list[str] = []
-        if self.kind == "local":
-            from .tracker_local import LocalTracker
-            self.tracker = LocalTracker(prof)
+        self.cache: dict[str, dict | None] = {}
 
     def state(self, change: str) -> dict | None:
-        if self.tracker is None:
-            self.unchecked.append(change)
-            return None
-        try:
-            return self.tracker.change_status(change)
-        except Exception:  # noqa: BLE001 — 읽지 못한 전달물은 이번 점검에서 건너뛴다
-            self.unchecked.append(change)
-            return None
+        if change not in self.cache:
+            try:
+                status = open_tracker(self.prof).change_status(change)
+            except (TrackerError, OSError):
+                status = {}
+            if status.get("STATE") not in ("open", "closed", "merged"):
+                self.unchecked.append(change)
+            self.cache[change] = status or None
+        return self.cache[change]
 
 
 def check(prof: dict, backend: bb.BackendBase | None = None) -> dict:
@@ -207,6 +207,7 @@ def check(prof: dict, backend: bb.BackendBase | None = None) -> dict:
         findings.append({"kind": kind, "id": t["id"], "item": t.get("item"), "run": t.get("run"),
                          "change": change, "gate": gate or "-", "merged_at": st.get("MERGED_AT") or "-"})
 
+    findings.extend({"kind": "CHANGE_UNCHECKED", "id": change} for change in changes.unchecked)
     findings.extend(_missing_followups(prof, tasks, pending, task_by_id))
     for run in runs:
         for request in board_decisions.pending(prof, run):
