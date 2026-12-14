@@ -106,3 +106,13 @@ class BoardDecisionTest(BackendTestBase):
             self.assertIsNone(board_decisions.resolution({
                 "kind": "input", "options": ["한 줄", "두 줄"], "choice": "others", "reason": text,
             }))
+
+    def test_runner_standard_question_takes_only_option_numbers(self):
+        for kind in board_decisions.NUMBERED_KINDS:
+            request = {"kind": kind, "options": ["once-more", "stop"], "choice": "others"}
+            self.assertEqual(board_decisions.resolution({**request, "reason": "stop"}), "2")
+            self.assertEqual(board_decisions.resolution({**request, "reason": " 1 "}), "1")
+            self.assertIsNone(board_decisions.resolution({**request, "reason": "중단하고 원인만 남겨 주세요"}))
+            gate = {"kind": kind, "options": request["options"], "status": "pending"}
+            pending = {**request, "gate": "g-1", "reason": "중단하고 원인만 남겨 주세요"}
+            self.assertEqual(board_decisions.gate_status(pending, {"g-1": gate}), "pending")

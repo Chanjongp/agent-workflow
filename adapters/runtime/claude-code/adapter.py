@@ -123,6 +123,14 @@ def session_id(env: dict | None = None) -> str | None:
     return env.get("CLAUDE_CODE_SESSION_ID") or None
 
 
+# 새 세션이 부모나 다른 런타임의 세션을 자기 세션으로 읽지 않게 한다(aw context-usage --target self).
+PARENT_SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "AW_SESSION")
+
+
+def child_env() -> dict:
+    return {k: v for k, v in os.environ.items() if k not in PARENT_SESSION_ENV}
+
+
 def session_state(session: str | None = None, env: dict | None = None) -> dict:
     """인자 없이 부르면 이 세션(working). 다른 세션은 백그라운드 목록 꼴을 확인하기 전까지 unknown."""
     own = session_id(env)
@@ -860,7 +868,7 @@ def headless_run(prompt_file: str, workspace: str, out_dir: str, *, name: str = 
         if agent_root:
             cmd += ["--add-dir", str(agent_root)]
     with open(prompt_file, "rb") as stdin:
-        proc = runner(cmd, cwd=workspace, stdin=stdin, capture_output=True)
+        proc = runner(cmd, cwd=workspace, stdin=stdin, capture_output=True, env=child_env())
     stdout = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, bytes) else (proc.stdout or "")
     out_dir = Path(out_dir)
     fsutil.atomic_write(out_dir / f"{name}.json", stdout)
@@ -1103,7 +1111,7 @@ def launch_session(workspace: str, prompt_file: str, receipt: str, *, surface: s
                 "PROMPT_OUTCOME": "unknown", "RECEIPT": str(receipt_path),
                 "CMD": " ".join(shlex.quote(p) for p in cmd[:-1]) + " <프롬프트>", "WARN": warns}
     fsutil.write_json(receipt_path, {**record, "launching": True})
-    proc = runner(cmd, cwd=workspace, capture_output=True, text=True)
+    proc = runner(cmd, cwd=workspace, capture_output=True, text=True, env=child_env())
     new_id = ""
     if proc.returncode == 0:
         # --bg 출력의 마지막 낱말이 ID 가 아닐 때가 있다(실측: "session"). 목록에서 이름으로 찾는다.

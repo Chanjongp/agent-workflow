@@ -91,7 +91,7 @@ Orca 보드의 YES, 사유를 적은 NO, 직접 답한 OTHERS는 현재 Run의 �
 3. NO 는 `continuation: defer`, `approval: revise-plan`, `security: needs-fix`, `merge: hold` 다. 사유는 해당 보류 기록이나 이전 단계에 돌려줄 입력으로 쓴다.
 4. OTHERS는 `choice=others`이고 `reason`이 사용자의 답이다. 원래 질문과 선택지를 함께 읽는다. 이 글을 YES나 NO로 추정하지 않는다.
 5. `aw gates apply-request --run <run> <gate> <request>`로 판정을 기록한다. `defer`는 게이트를 pending으로 둔다. `continuation`의 `proceed`는 후속 Task나 결과를 확인한 뒤 이 명령을 부른다. 새 Task의 op-key에 요청 ID를 써서 재개 시 중복 실행을 막는다. 같은 판정이 이미 기록됐으면 후속 Task나 결과를 찾고 남은 행동부터 잇는다.
-   - `APPLIED=review`이면 게이트가 열려 있다. 감독 게이트의 답은 사용자가 준 추가 입력으로 기록한다. 고정 판정이 필요하면 카드와 질문을 보완하고 명시적으로 받는다. 승인 · 보안 확인 · 머지 확인을 대신하지 않는다. 워커 답이 여러 줄이거나 묶음 구분자나 번호와 섞이면 원문을 보존하고 사용자가 의도한 답을 확인한다.
+   - `APPLIED=review`이면 게이트가 열려 있다. 감독 게이트의 답은 사용자가 준 추가 입력으로 기록한다. 고정 판정이 필요하면 카드와 질문을 보완하고 명시적으로 받는다. 승인 · 보안 확인 · 머지 확인을 대신하지 않는다. 워커 답이 여러 줄이거나 묶음 구분자나 번호와 섞이면 원문을 보존하고 사용자가 의도한 답을 확인한다. 러너 표준 질문(`verify-skip` · `rollback-limit` · `align-conflict` · `handoff-limit`)에 선택지 밖 글이 오면 러너는 그 답을 나눌 수 없다. 사용자가 고른 선택지 번호를 확인한 뒤 `aw gates resolve`로 기록한다.
    - 워커 질문은 아래 판정 뒤 행동을 따른다. `BUNDLE_DONE=no`면 나머지 답을 기다린다. `BUNDLE_DONE=yes`면 `QID`에 `ANSWER`를 한 번만 보낸다. 재개 시 `ANSWERED=yes`이면 다시 보내지 않는다.
 6. 추가 입력 기록, 보류 또는 후속 행동을 확인하면 `aw gates acknowledge --run <run> <gate> <request>`로 요청을 처리 기록으로 옮긴다. 묶음은 회신을 확인한 뒤 각 요청을 옮긴다. 처리하지 못한 요청은 다음 `gates`에서 확인한다.
 
