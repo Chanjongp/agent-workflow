@@ -143,7 +143,7 @@
 
 ### 트래커 (`tracker/v1`, local · github 어댑터)
 
-profile `tracker.kind` 가 어댑터를 고른다. github 은 기존 이슈 읽기와 갱신, PR 생성과 연결, 본문 · 댓글, 상태 · CI · 파일 조회를 지원한다. 이슈와 PR은 번호를 쓰고 기록은 댓글 ID를 쓴다. 새 이슈 생성, 전체 목록, 머지는 [지원 범위](../adapters/tracker/github/README.md#구현-범위)에서 제외한다.
+profile `tracker.kind` 가 어댑터를 고른다. github 은 이슈 생성 · 읽기 · 갱신, PR 생성과 연결, 본문 · 댓글, 상태 · CI · 파일 조회를 지원한다. 이슈와 PR은 번호를 쓰고 기록은 댓글 ID를 쓴다. 전체 목록과 머지는 [지원 범위](../adapters/tracker/github/README.md#구현-범위)에서 제외한다.
 
 - 쓰기 명령은 `--key`(상태 키, 기본: 환경 변수 `AW_KEY`)와 `--role` 을 쓴다. 작업 항목이 대상인 명령은 키가 없으면 항목 ID 를 키로 쓴다. 전달물 · 기록이 대상이면 키가 필요하다.
 - 원본 사본은 `<work_dir>/pulled/<target>-<ID>.md` · `.json` 이다. work_dir 는 `--work-dir` → 상태 `work_dir` 순서로 찾고, 없으면 종료 2 `no-work-dir`.
@@ -151,7 +151,7 @@ profile `tracker.kind` 가 어댑터를 고른다. github 은 기존 이슈 읽�
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `aw tracker create --kind k --title T --body F [--parent ID] [--spec-ref S --step S2] [--labels a,b] [--depends-on a,b] [--route r] [--attachment <경로>#<대체 글>…] [--key K] [--role analyze\|planner]` | 작업 항목 생성(work-item/v1 검사, analyze 는 키당 한 건) → `ITEM=W-NNNN` `LOCATION=` |
+| `aw tracker create --kind k --title T --body F [--parent ID] [--spec-ref S --step S2] [--labels a,b] [--depends-on a,b] [--route r] [--attachment <경로>#<대체 글>…] [--key K] [--role analyze\|planner]` | 작업 항목 생성(work-item/v1 검사, analyze 는 키당 한 건) → `ITEM`(local은 `W-NNNN`, github은 이슈 번호) · `LOCATION` · 생략한 라벨이 있으면 `WARN` |
 | `aw tracker show <ID> [--target item\|record]` · `aw tracker list [--what items\|changes\|records] [--json]` · `aw tracker records <ID> [--full] [--key K]` | 읽기(항목 레코드 JSON) · 목록 · 기록 목록(JSON, `own` 은 이 키가 쓴 기록) |
 | `aw tracker pull <ID> [--out F] [--work-dir D] [--key K] [--target item\|record]` | 본문을 받아 원본 사본을 남긴다. `--out` 이면 고칠 사본을 그 파일에도 쓴다 → `BODY=` `UPDATED_AT=` |
 | `aw tracker push <ID> <본문 파일> --role R [--base-updated M] [--work-dir D] [--key K] [--attachment …]` | 본문 가드를 거쳐 민다. 범위 위반이면 종료 4 `body-guard`(먼저 본다), 받은 뒤 바뀌었으면 종료 3 `conflict`, 받은 원본이 없으면 종료 2 `not-pulled`. `--base-updated` 기본값은 원본 사본의 값 → `UPDATED_AT=` |
@@ -178,7 +178,7 @@ profile `tracker.kind` 가 어댑터를 고른다. github 은 기존 이슈 읽�
 | `aw spec next-id` | 다음 번호(색인 `next_spec` 과 파일 최대 + 1 비교, 다르면 파일 쪽) | `SPEC=` `INDEX_NEXT=` `FILE_NEXT=` `MISMATCH=yes\|no` |
 | `aw spec intake <spec 파일> [--domain D] [--slug S] [--reason R]` | 승인본(`status: approved`)만 받는다(아니면 종료 1). 번호 붙이기 · `<specs_dir>/[<domain>/]SPEC-NNNN-<slug>.md` 로 이동 · `MOVED.md` · 색인 갱신. slug 기본값은 초안 폴더 이름 | `SPEC=` `PATH=` `MOVED=` `INDEX=` `NEXT_SPEC=` `INDEX_FIXED=yes\|no` |
 | `aw spec link <SPEC> [--step S1 --item W-0001] [--parent W-0010] [--followup W-0020]` | 단계 표 item 칸 · `items` · `parent` · `followups` 갱신. 승인된 명세만(종료 1). 다른 항목이 이미 걸렸으면 종료 3 | `SPEC=` `PATH=` `LINKED=yes\|already` `CHANGED=` |
-| `aw decompose <SPEC> [--dry-run [--json]] [--ready-only]` | 단계마다 작업 항목 생성(상위 항목 하나 + 단계 항목, AC · 결정 옮김, spec_ref · step · parent · depends_on) 후 명세 연결. 단계 하나면 분해하지 않는다. `--ready-only` 는 선행 항목이 닫힌 단계만 만든다(지연 등록). 다시 부르면 남은 단계만 만든다 | `PLAN …`(dry-run) · `DECOMPOSE=done\|dry-run\|skip` `SPEC=` `PARENT=` `CREATED=S1:W-…` `EXISTING=` `WAITING=` `REASON=single-step\|all-linked\|waiting` `NEXT=` |
+| `aw decompose <SPEC> [--dry-run [--json]] [--ready-only]` | `tracker.kind`가 고른 트래커에 단계마다 작업 항목 생성(상위 항목 하나 + 단계 항목, AC · 결정 옮김, spec_ref · step · parent · depends_on) 후 명세 연결. 단계 하나면 분해하지 않는다. `--ready-only` 는 선행 항목이 닫힌 단계만 만든다(지연 등록). 다시 부르면 남은 단계만 만든다 | `PLAN …`(dry-run) · `DECOMPOSE=done\|dry-run\|skip` `SPEC=` `PARENT=` `CREATED=S1:<ID>` `EXISTING=` `WAITING=` `REASON=single-step\|all-linked\|waiting` `NEXT=` |
 | `aw record adr new --title T --why-structural X --why-alternatives Y --why-costly Z [--domain D] [--slug S] [--draft F] [--tags a,b]` | 판정 세 근거를 받아 근거 절에 남기고 `proposed` 기록을 만든다. 번호: 색인 다음 번호와 파일 최대 + 1 교차 확인(파일 우선), 재사용 금지. `--draft` 는 사람이 확인한 초안 본문 | `ADR=` `PATH=` `INDEX=` `NEXT=` `INDEX_FIXED=` |
 | `aw record cir new --title T --why-intent X --why-alternatives Y --why-costly Z --decided-by <역할> […]` | CIR 도 같다. 판정 근거는 결정 절 앞에 붙는다. 판정자(역할)를 비우지 않는다 | `CIR=` … |
 | `aw record adr\|cir accept <ID>` · `aw record adr\|cir supersede <옛> <새> [--reason R]` · `aw record adr\|cir list [--status s] [--json]` | 수락(상태 절 · status · 색인) · 대체(새 supersedes · 맥락 첫 줄, 옛 상태 줄 · status · superseded_by, 색인 두 행. CIR 은 새 기록의 의도 절 첫 줄과 현재 유효 의도 표도) · 목록 | `STATUS=` `MARK=set\|already` · `OLD=` `NEW=` `MARK=` · 표 `COUNT=` |

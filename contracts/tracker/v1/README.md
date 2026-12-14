@@ -1,6 +1,6 @@
 # tracker/v1 — 역할 · 러너 · 감독과 트래커 어댑터 사이의 연산
 
-- 상태: v1 · 생산자: 트래커 어댑터(`local` 구현, `github` 기존 이슈와 PR 출고 지원) · 소비자: L3a 역할(analyze · ship · verify), L3 러너, L4 감독, L2 계획
+- 상태: v1 · 생산자: 트래커 어댑터(`local` 구현, `github` 이슈 생성 · 갱신과 PR 출고 지원) · 소비자: L3a 역할(analyze · ship · verify), L3 러너, L4 감독, L2 계획
 - 검증기: 문서만. 연산 목록 계약이라 예시 파일과 검증기를 두지 않는다. 쓰기 연산이 지키는 본문 수정 규칙은 [guard-policy/v1](../../guard-policy/v1/README.md)이 정한다
 
 ## 목적
@@ -152,7 +152,7 @@ work-item/v1 frontmatter 필드(`id` · `kind` · `title` · `status` · `parent
 
 | 연산 | local(구현) | github([지원 범위](../../../adapters/tracker/github/README.md#구현-범위)) |
 | --- | --- | --- |
-| `create_item` | `<state_dir>/tracker/items/W-NNNN.md` 를 새로 쓴다 | 미지원 |
+| `create_item` | `<state_dir>/tracker/items/W-NNNN.md` 를 새로 쓴다 | 이슈를 만들고 번호와 주소를 돌려준다. [재개 절차](../../../adapters/tracker/github/README.md#이슈-생성과-재개)를 따른다 |
 | `push_body` · `pull_body` | 항목 · 전달물 파일의 frontmatter 아래 본문. 갱신 표지는 파일 내용 해시 | 대응. 갱신 표지는 원격 본문 해시(이슈 갱신 시각은 댓글에도 바뀐다) |
 | `comment` · `edit_comment` · `list_records` | `<state_dir>/tracker/records/REC-NNNN.md` | 대응. 첨부를 추가할 때는 새 기록을 단다 |
 | `check_ac` · `set_decision` | 받기 → 바꾸기 → 밀기를 한 잠금 안에서 한다 | 쓰기 래퍼 안에서 받기 → 바꾸기 → 밀기 |

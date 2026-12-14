@@ -14,7 +14,6 @@ import subprocess
 from pathlib import Path
 
 from . import bodyguard, fsutil, frontmatter, guard
-from .contracts import work_item
 from .tracker_base import (D_ID_RE, METHODS, RELATIONS, STATUSES, TrackerBase, TrackerError, apply_check,  # noqa: F401
                            apply_decision, decision_value)
 
@@ -150,19 +149,8 @@ class LocalTracker(TrackerBase):
     def create_item(self, *, key: str, role: str, kind: str, title: str, body: str, labels=None, parent=None,
                     spec_ref=None, step=None, depends_on=None, route=None, attachments=None,
                     base_dir: str | None = None) -> dict:
-        self._need(key, role)
-        self._role_may("create_item", role)
-        if role == "analyze" and guard.tracker_limit("create_item", self.prof) == "once":
-            if self.state(key).get("item_id") or self._journal_has(key, "create_item"):
-                raise TrackerError(4, "item-exists", f"키 {key} 에 이미 작업 항목이 있다")
-        meta: dict = {"kind": kind, "title": title, "status": "open"}
-        for k, v in (("parent", parent), ("spec_ref", spec_ref), ("step", step), ("labels", labels),
-                     ("depends_on", depends_on), ("route", route)):
-            if v not in (None, "", []):
-                meta[k] = v
-        errors = work_item.validate(frontmatter.dump({"id": "W-0000", **meta}, body))
-        if errors:
-            raise TrackerError(2, "invalid-item", "work-item/v1 위반", errors=errors)
+        meta = self._prepare_item(key, role, kind, title, body, labels=labels, parent=parent,
+                                  spec_ref=spec_ref, step=step, depends_on=depends_on, route=route)
         rid = self._create("item", meta, body)
         missing = []
         if attachments:

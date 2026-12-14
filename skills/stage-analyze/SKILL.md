@@ -59,7 +59,10 @@ description: 러너가 ROLE analyze 로 띄운 단계 역할의 절차. 요청 �
 7. 분석 점검표를 채운다([references/checklist.md](references/checklist.md)). 항목마다 결과나 `n/a — <이유>` 를 `CHECKS` 에 한 줄씩 남긴다.
 8. 질문을 모은다. 막는 정책 · 요구사항은 `D-n`, 입력 부족(상위 항목을 모름 포함)은 `Q-n` 이다. 한 번에 모두 모으고, 하나라도 있으면 게시하지 않고 `needs_decision` 으로 보고한다. 사람은 항목을 열지 않고 게이트에서 판정하므로 [decision/v1](../../contracts/decision/v1/README.md) 의 선택지별 결과 칸을 채운다. 모르면 `outcome: unstated` 를 쓴다. `ARTIFACTS` 에 `draft=<초안 경로>` 를 남긴다.
 9. 답을 반영한다. 초안 결정 표의 `decision` 칸을 `<답> — <출처>` 로 채운다. 결정과 어긋나는 범위 · AC · 검증 방법을 같은 표식 블록 안에서 맞춘다. 답이 범위를 바꿔 새 결정이 생기면 8번으로 돌아간다. 이미 답을 받은 질문은 다시 묻지 않는다.
-10. 게시한다. 새 항목: `aw tracker create --kind <k> --title <T> --body <초안> [--labels a,b] [--parent ID] [--spec-ref S --step S<n>] --key <ITEM> --role analyze`. 기존 항목: `aw tracker pull <ID> --out <파일>` → 빠진 표식 블록만 더함 → `aw tracker push <ID> <파일> --role analyze`. 빈 결정 칸은 `aw tracker decide <ID> D-n <답> --source <출처> --role analyze` 로 채운다.
+10. 게시한다. 새 항목: `aw tracker create --kind <k> --title <T> --body <초안> [--labels a,b] [--parent ID] [--spec-ref S --step S<n>] --key <ITEM> --role analyze`. 기존 항목: `aw tracker pull <ID> --key <ITEM> --out <파일>` → 빠진 표식 블록만 더함 → `aw tracker push <ID> <파일> --key <ITEM> --role analyze`. 빈 결정 칸은 `aw tracker decide <ID> D-n <답> --source <출처> --key <ITEM> --role analyze` 로 채운다.
+    - 새 항목의 `ITEM`을 보고의 `item=`에 쓴다. 이후 쓰기에도 원래 상태 키를 `--key`로 준다.
+    - `item-exists` 또는 게시 후 오류에 `ITEM`이 있으면 그 번호로 먼저 조회한다. 다시 만들지 않는다. `attach-partial`이면 누락을 확인한 파일만 댓글로 보충한다.
+    - `create-unknown`이면 게시를 멈추고 원격 확인이 필요하다고 보고한다. 키를 바꿔 다시 만들지 않는다.
 11. `DESIGN_DOC` 로 시작했으면 구현 준비도 점검을 한다([references/checklist.md](references/checklist.md) 구현 준비도). 건너뛰면 `readiness — n/a — <이유>`.
 12. 계획을 쓰고 기록으로 게시한다([references/plan.md](references/plan.md)). 모든 AC 가 `T-nn` 에 걸려야 한다.
 13. 보고한다(아래 출력).

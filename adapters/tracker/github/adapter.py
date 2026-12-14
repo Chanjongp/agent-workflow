@@ -10,19 +10,20 @@ gh CLI 를 subprocess 로 부른다. 명령은 환경 변수 AW_GH(기본 gh)다
   계획 기록을 단 직후의 push 가 거짓 충돌이 되기 때문이다.
 - github 이슈 편집에는 조건부 쓰기가 없다. 쓰기 직전에 원격을 다시 받아 비교하지만, 그 뒤 쓰기까지의
   짧은 구간에 사람이 고친 본문은 덮일 수 있다(README 알려진 함정).
-- 머지, 새 이슈 생성과 전체 목록은 지원하지 않는다.
+- 머지와 전체 목록은 지원하지 않는다.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import shlex
 import subprocess
 import tempfile
-from urllib.parse import quote
 from pathlib import Path
+from urllib.parse import quote
 
 from awf import bodyguard, fsutil, state
 from awf.tracker_base import D_ID_RE, STATUSES, TrackerBase, TrackerError, apply_check, apply_decision, decision_value
@@ -55,17 +56,20 @@ class GithubTracker(TrackerBase):
             self._repo = m.group(1)
         return self._repo
 
+    def _invoke(self, args: list[str], cwd: str | os.PathLike | None = None) -> subprocess.CompletedProcess:
+        env = {**os.environ, "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
+        try:
+            return subprocess.run([*self.gh, *args], capture_output=True, text=True, cwd=cwd, env=env)
+        except OSError as exc:
+            raise TrackerError(1, "source", f"gh 를 실행하지 못했다: {exc}") from exc
+
     def _run(self, args: list[str], cwd: str | os.PathLike | None = None, partial: bool = False) -> str:
         """gh 를 부른다. partial 이면 실패해도 stdout 에 github 주소가 있을 때 그 출력을 돌려준다.
 
         gh 2.102.0 은 첨부 일부가 실패해도 이슈 · 댓글을 고치고, 0 이 아닌 코드로 끝나며 주소를 stdout 에 쓴다.
         그때 쓰기는 일어났으므로 호출자가 쓰기 기록을 남기고 5 attach-partial 로 알려야 한다.
         """
-        env = {**os.environ, "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
-        try:
-            r = subprocess.run([*self.gh, *args], capture_output=True, text=True, cwd=cwd, env=env)
-        except OSError as exc:
-            raise TrackerError(1, "source", f"gh 를 실행하지 못했다: {exc}") from exc
+        r = self._invoke(args, cwd)
         if r.returncode != 0:
             if partial and "github.com/" in r.stdout:
                 return r.stdout
@@ -181,6 +185,8 @@ class GithubTracker(TrackerBase):
         parent = data.get("parent_issue_url") or ""
         if parent:
             item["parent"] = parent.rstrip("/").rsplit("/", 1)[-1]
+        if (data.get("issue_dependencies_summary") or {}).get("blocked_by"):
+            item["depends_on"] = self._blockers(item["id"])
         for prefix, field in (("spec:", "spec_ref"), ("step:", "step"), ("route:", "route")):
             val = next((lb[len(prefix):] for lb in labels if lb.startswith(prefix)), None)
             if val:
@@ -257,6 +263,135 @@ class GithubTracker(TrackerBase):
         return sorted(out, key=lambda r: (str(r["created_at"]), int(r["id"])))
 
     # ------------------------------------------------------------ 쓰기 연산
+
+    def _pages(self, path: str) -> list[dict]:
+        pages = self._api(f"repos/{self.repo}/{path}?per_page=100", "--paginate", "--slurp")
+        if not isinstance(pages, list) or not all(isinstance(page, list) for page in pages):
+            raise TrackerError(1, "source", "목록 응답 형식이 다르다")
+        return [row for page in pages for row in page]
+
+    def _blockers(self, n: str) -> list[str]:
+        return [str(row["number"]) for row in self._pages(f"issues/{n}/dependencies/blocked_by")]
+
+    def _issue_type(self, kind: str) -> str | None:
+        owner, name = self.repo.split("/", 1)
+        query = """query($owner:String!, $name:String!) {
+          repository(owner:$owner, name:$name) { issueTypes(first:100) { nodes { name isEnabled } } }
+        }"""
+        try:
+            data = self._api("graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}")
+            types = data["data"]["repository"]["issueTypes"]
+            return next((t["name"] for t in (types or {}).get("nodes", [])
+                         if t["isEnabled"] and t["name"].casefold() == kind), None)
+        except (TrackerError, KeyError, TypeError):
+            return None  # 유형을 제공하지 않는 저장소에서도 기존 kind 라벨을 쓴다.
+
+    def _create_fields(self, meta: dict) -> tuple[list[str], list[str]]:
+        requested = list(meta.get("labels", []))
+        issue_type = self._issue_type(meta["kind"])
+        if not issue_type:
+            requested.append(f"kind:{meta['kind']}")
+        for field, prefix in (("spec_ref", "spec"), ("step", "step"), ("route", "route")):
+            if field in meta:
+                requested.append(f"{prefix}:{meta[field]}")
+        present = ["--type", issue_type] if issue_type else []
+        if not requested:
+            return present, []
+        names = {row["name"].casefold(): row["name"] for row in self._pages("labels")}
+        missing = []
+        for label in dict.fromkeys(requested):
+            name = names.get(label.casefold())
+            if name and "," not in name:
+                present.extend(["--label", name])
+            else:
+                missing.append(label)
+        return present, missing
+
+    def _publish(self, path: Path, request: dict, args: list[str], filename: str, cwd) -> dict:
+        # 응답 유실이나 프로세스 중단 뒤에도 같은 요청을 다시 보내지 않는다.
+        fsutil.write_json(path, request)
+        try:
+            result = self._invoke(["issue", "create", "--repo", self.repo, "--body-file", filename, *args], cwd)
+        except TrackerError:  # 실행 파일을 시작하지 못했다.
+            path.unlink()
+            raise
+        pattern = rf"https://github\.com/{re.escape(self.repo)}/issues/([1-9][0-9]*)"
+        matches = [m for line in result.stdout.splitlines() if (m := re.fullmatch(pattern, line.strip(), re.I))]
+        if len(matches) != 1:
+            raise TrackerError(1, "create-unknown", "생성 결과를 확인할 수 없다. 저장소에서 먼저 이슈를 확인한다")
+        receipt = {**request, "item": matches[0][1], "partial": bool(result.returncode)}
+        fsutil.write_json(path, receipt)
+        return receipt
+
+    def create_item(self, *, key: str, role: str, kind: str, title: str, body: str, labels=None, parent=None,
+                    spec_ref=None, step=None, depends_on=None, route=None, attachments=None,
+                    base_dir: str | None = None) -> dict:
+        if not state.KEY_RE.fullmatch(key or ""):
+            raise TrackerError(2, "usage", "잘못된 작업 키")
+        with fsutil.file_lock(self.journal_dir / f"{key}.issue"):
+            meta = self._prepare_item(key, role, kind, title, body, labels=labels, parent=parent,
+                                      spec_ref=spec_ref, step=step, depends_on=depends_on, route=route)
+            parent = self._num(parent) if parent else None
+            deps = list(dict.fromkeys(self._num(rid) for rid in depends_on or []))
+            digest = hashlib.sha256(json.dumps([self.repo, meta, body, attachments], sort_keys=True).encode()).hexdigest()
+            slot = "analyze" if role == "analyze" else (f"{spec_ref}-{step or 'parent'}" if spec_ref else digest)
+            path = self.journal_dir / "github" / key / f"{slot}.json"
+            if path.exists():
+                receipt = fsutil.read_json(path)
+                if not receipt.get("item"):
+                    raise TrackerError(1, "create-unknown", "이전 요청 결과가 불명확하다. 저장소에서 이슈를 확인한다")
+                if receipt["digest"] != digest:
+                    raise TrackerError(3, "conflict", "이미 게시한 요청과 입력이 다르다", ITEM=receipt["item"])
+            else:
+                args, missing_labels = self._create_fields(meta)
+                if parent:
+                    self._issue(parent)
+                    args.extend(["--parent", parent])
+                if deps:
+                    for dep in deps:
+                        self._issue(dep)
+                    args.extend(["--blocked-by", ",".join(deps)])
+                args.extend(["--title", title, *self._attach_args(attachments)])
+                request = {"digest": digest, "missing_labels": missing_labels}
+                receipt = self._with_body_file(body, lambda f: self._publish(path, request, args, f, base_dir))
+
+            n = receipt["item"]
+            out = {"ITEM": n, "LOCATION": self.location(n)}
+            if receipt["missing_labels"]:
+                out["WARN"] = "생략한 라벨 " + ", ".join(receipt["missing_labels"])
+            if not self._journal_has(key, "create_item", n):
+                self._journal_add(key, role, "create_item", "item", n)
+            try:
+                self._verify_created(key, n, parent, deps, attachments, receipt["partial"])
+            except TrackerError as exc:
+                exc.extra.update(out)
+                raise
+            return out
+
+    def _verify_created(self, key, n, parent, deps, attachments, partial):
+        data = self._issue(n)
+        if parent:
+            actual = (data.get("parent_issue_url") or "").rstrip("/").split("/")[-1]
+            if not actual:
+                linked = self._api(f"repos/{self.repo}/issues/{n}/parent")
+                actual = str(linked.get("number")) if isinstance(linked, dict) else ""
+            if actual != parent:
+                raise TrackerError(3, "conflict", "만든 이슈의 상위 관계를 확인한다")
+        if deps and not set(deps).issubset(self._blockers(n)):
+            raise TrackerError(3, "conflict", "만든 이슈의 선행 관계를 확인한다")
+        if attachments:
+            remote = self._body(data)
+            wd = self.state(key).get("work_dir")
+            if wd:
+                self._save_pulled(Path(wd), n, remote)
+            missing = self._missing(remote, attachments)
+            if missing:
+                raise TrackerError(5, "attach-partial", "누락된 첨부만 댓글로 보충한다", MISSING=missing)
+            if partial:
+                raise TrackerError(5, "attach-partial", "빠진 파일을 특정하지 못했다. 이슈의 첨부를 확인한다",
+                                   MISSING="unknown")
+        if partial:
+            raise TrackerError(1, "source", "이슈가 생성됐지만 명령이 실패했다. 이슈를 확인한다")
 
     def push_body(self, *, key: str, role: str, rid: str, body: str, base_updated: str | None = None,
                   work_dir: str | None = None, attachments=None, base_dir: str | None = None) -> dict:
@@ -538,9 +673,6 @@ class GithubTracker(TrackerBase):
         if not complete or not stable:
             raise TrackerError(1, "source", "파일 목록이 잘렸거나 조회 중 커밋이 바뀌었다")
         return files
-
-    def create_item(self, **_kw) -> dict:
-        raise self.unsupported("create_item")
 
     def merge(self, **_kw) -> dict:
         raise self.unsupported("merge")

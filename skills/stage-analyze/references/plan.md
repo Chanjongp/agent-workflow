@@ -19,7 +19,7 @@
 3. `plan` 절에 다섯 항목(고칠 위치 `경로:줄`, 새로 만들 것 · 재사용할 것, 접근, 위험과 대안, 테스트 계획)을 쓴다. 다른 단계의 일은 넣지 않는다.
 4. `tasks` 절에 작업 줄을 쓴다. 작업 하나에는 검증할 수 있는 행동 하나를 둔다.
 5. 모든 AC 가 어느 `T-nn` 에 걸렸는지 본다. 걸리지 않은 AC 가 있으면 작업을 더한다. 작업 항목에 없는 AC 를 가리키지 않는다.
-6. `aw tracker pull <항목 ID> --out <work_dir>/item-check.md` 로 게시한 본문을 받고, `aw validate plan <work_dir>/plan.md --against <work_dir>/item-check.md` 로 꼴과 AC 대응(모든 AC 가 `T-nn` 에 걸리고, 없는 AC 를 가리키지 않음)을 함께 확인한다. 원격 트래커 본문처럼 frontmatter 가 없는 본문은 `aw validate work-item <파일> --body-only` 로 본문 꼴을 먼저 확인한다.
+6. `aw tracker pull <항목 ID> --key <ITEM> --out <work_dir>/item-check.md` 로 게시한 본문을 받고, `aw validate plan <work_dir>/plan.md --against <work_dir>/item-check.md` 로 꼴과 AC 대응(모든 AC 가 `T-nn` 에 걸리고, 없는 AC 를 가리키지 않음)을 함께 확인한다. 원격 트래커 본문처럼 frontmatter 가 없는 본문은 `aw validate work-item <파일> --body-only` 로 본문 꼴을 먼저 확인한다.
 7. 게시용 파일을 만든다: 첫 줄 `<!-- aw:plan -->`, 그 아래 `plan.md` 내용, 끝에 안내 한 줄 `구현은 승인 뒤 시작한다. 계획이 바뀌면 이 기록을 고치고 변경 줄을 남긴다.`
 8. `aw tracker comment <항목 ID> <게시용 파일> --key <ITEM> --role analyze` 로 기록 하나를 단다. 출력의 `RECORD=` 가 계획 기록 ID 다.
 9. 보고 `ARTIFACTS` 에 `plan=<work_dir>/plan.md` · `plan_record=<RECORD>` 를 쓴다. 둘이 없으면 러너가 같은 인스턴스에서 빠진 줄을 다시 받는다.
@@ -41,10 +41,10 @@ approval 게이트에서 사람이 `revise-plan` 을 골랐거나 구현 중 결
 구현 · 검증 중 사람이 정한 결정을 작업 항목에 적는다. 러너가 답을 받은 뒤 새 analyze 를 띄워 이 일을 시킨다. 이어지는 줄은 `D-n` 질문 줄과 `answer: D-n: <답> — <출처>` 줄이다. 결정의 원본은 작업 항목 결정 표이고, 기록(댓글)이 아니다.
 
 1. 분석 · 게시 · 계획 새로 쓰기를 하지 않는다.
-2. 본문을 받는다: `aw tracker pull <항목 ID> --out <work_dir>/item-edit.md`.
+2. 본문을 받는다: `aw tracker pull <항목 ID> --key <ITEM> --out <work_dir>/item-edit.md`.
 3. `decisions` 표식 블록에 그 `D-n` 행이 없으면 질문 줄의 여섯 칸으로 행을 더한다. 표식 블록이 없으면 새 블록을 더한다.
 4. 결정 칸을 `<답> — <출처>` 로 채운다. 결정과 어긋나는 AC · 검증 방법을 같은 표식 블록 안에서 맞춘다. 행이 이미 있으면 빈 결정 칸만 채운다(`aw tracker decide` 로도 된다).
-5. `aw tracker push <항목 ID> <work_dir>/item-edit.md --role analyze` 로 올린다. 종료 3 이면 2번부터 다시 하고, 종료 4 면 고친 줄이 허용 범위 밖이라는 뜻이므로 보고한다.
+5. `aw tracker push <항목 ID> <work_dir>/item-edit.md --key <ITEM> --role analyze` 로 올린다. 종료 3 이면 2번부터 다시 하고, 종료 4 면 고친 줄이 허용 범위 밖이라는 뜻이므로 보고한다.
 6. 결정이 계획을 바꾸면 계획 수정 절의 2~5번을 한다.
 7. 결정이 화면을 바꾸면 화면 초안 확정본을 고친다([screen-draft.md](screen-draft.md)).
 8. `done` 으로 보고한다. `ARTIFACTS` 에 `item=` 과 바꾼 블록(`blocks=decisions,verify`)을 쓰고, `WRITES` 에 본문 · 기록 수정을 쓴다.
