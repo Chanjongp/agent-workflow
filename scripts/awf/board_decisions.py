@@ -17,6 +17,8 @@ OPTIONS = {
     "security": ("ok", "needs-fix"),
     "merge": ("merged", "hold"),
 }
+# 러너가 만드는 표준 Q. 러너는 이 답을 선택지 번호로만 나눈다(skills/run-item/references/decisions.md).
+NUMBERED_KINDS = {"verify-skip", "rollback-limit", "align-conflict", "handoff-limit"}
 
 
 def _directory(prof: dict, run: str) -> Path:
@@ -95,6 +97,8 @@ def resolution(request: dict) -> str | None:
             return None
         if len(text.splitlines()) != 1 or " / " in text:
             return None  # decision/v1의 다른 답과 섞인다.
+        if request["kind"] in NUMBERED_KINDS and not text.isdigit():
+            return None  # 번호가 아닌 답은 러너에 분기가 없다. 감독이 사용자의 뜻을 확인한다.
         return text
     if choice in ("revise-plan", "needs-fix", "hold"):
         return f"{choice}: {request['reason']}"
