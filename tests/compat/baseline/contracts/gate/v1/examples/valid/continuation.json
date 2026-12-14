@@ -1,0 +1,12 @@
+{
+  "id": "gate-0021",
+  "kind": "continuation",
+  "source": "supervisor",
+  "item": "W-0012",
+  "stage": "ship",
+  "question": "continuation W-0012 검사를 마친 할 일 목록 변경을 출고할까요?",
+  "options": ["proceed", "defer"],
+  "card": "STAGE: ship W-0012\nCARD done | 변경과 로컬 검사를 마쳤다\nCARD why_ask | 사람의 출고 승인이 필요하다\nCARD evidence | msg-0010\nCARD rollbacks | 0 · handoff 0",
+  "created_at": "2026-12-09T10:20:00+09:00",
+  "status": "pending"
+}

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "key": "W-0004",
+  "item_title": "완료한 할 일 숨기기",
+  "route": "standard",
+  "stage": "done",
+  "status": "done",
+  "created_at": "2026-01-01T09:00:00Z",
+  "updated_at": "2026-01-01T09:05:00Z",
+  "rollbacks": {
+    "checks": 0,
+    "review": 0,
+    "verify": 0,
+    "decision": 0
+  },
+  "owner": null,
+  "finished_at": "2026-01-01T09:05:00Z",
+  "spec_ref": "SPEC-0001",
+  "step": "S1"
+}
