@@ -1,0 +1,19 @@
+{
+  "id": "gate-0001",
+  "kind": "approval",
+  "source": "supervisor",
+  "item": "W-0003",
+  "stage": "approval",
+  "question": "approval W-0003 마감일이 지난 할 일에 지연 표시를 붙이는 계획을 승인할까요?",
+  "options": [
+    "approve",
+    "revise-plan",
+    "hold"
+  ],
+  "round": 1,
+  "card": "STAGE: approval W-0003\nCARD done | 마감일 표시 계획을 작성했다\nCARD why_ask | 구현 전에 승인이 필요하다\nCARD evidence | none\nCARD rollbacks | 0 · handoff 0",
+  "created_at": "2026-01-01T09:05:00Z",
+  "status": "pending",
+  "resolution": null,
+  "resolved_at": null
+}

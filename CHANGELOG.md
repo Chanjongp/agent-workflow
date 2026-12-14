@@ -9,19 +9,36 @@
 
 `0.x` 동안에는 minor 버전에서 core 를 깨는 변경을 할 수 있다. 그 변경은 이 파일에 옮기는 방법과 함께 쓴다.
 
-## 다음 워크플로 릴리스
+## v0.1.2 — 2026-12-14
 
-- GitHub 트래커에서 `aw tracker create`와 `aw decompose`로 이슈를 만든다. 명세 단계의 상위 · 선행 관계를 연결하고 중단 뒤에는 생성 기록을 확인한다([ADR 0032](docs/adr/0032-github-issue-creation.md)).
-- [ADR 0031](docs/adr/0031-workflow-handoffs.md)에 따라 실행 완료 보고에 리뷰 결과를 더했다. 작업 공간의 역할 정의를 먼저 찾고, 완료 보고를 기동한 워커와 연결한다.
-- `aw status`와 `aw gates history`로 러너 상태와 감독 판정, 자동 · 위임 판정을 함께 본다. 기존 상태와 완료 보고는 그대로 읽는다.
-- GitHub 트래커에서 PR 생성, 리뷰 게시, CI와 파일 조회, 이슈 상태 변경을 지원한다. `aw health`는 읽지 못한 전달물을 발견으로 알린다.
-- `aw checks compare`로 기준 진단을 대조한다. `aw usage`로 측정한 세션의 계층별 사용량과 재작업을 확인한다.
+`board-v0.1.2` 와 함께 올린다. 이전 워크플로는 `runtime.layers` 가 있는 profile 을 거부하고 보드의 OTHERS 요청을 읽지 못한다. 업데이트한 뒤 대상 프로젝트에서 `setup-project update` 로 역할 정의와 훅을 다시 만든다.
 
-## 다음 보드 · 워크플로 릴리스
+- 계층마다 기본 런타임을 고른다([ADR 0029](docs/adr/0029-layer-runtimes.md)). 기존 profile 은 그대로 쓴다.
+- Codex 런타임에서 단계 역할을 독립 세션으로 실행하고 재개한다([ADR 0024](docs/adr/0024-codex-runtime.md)).
+- `aw health` 가 다음 작업이 없는 항목을 FOLLOWUP_MISSING 으로 찾는다. 다음 작업에 사람의 승인이나 입력이 필요하면 감독이 continuation 게이트(proceed · defer)를 만든다([ADR 0025](docs/adr/0025-followup-gates.md)).
+- 보드에서 낸 게이트 판정 요청을 감독이 `aw gates requests` · `apply-request` · `acknowledge` 로 적용한다. `aw health` 는 접수된 요청을 BOARD_DECISION 으로 알린다([ADR 0026](docs/adr/0026-board-gate-decisions.md)).
+- 보드 OTHERS 의 직접 답을 감독이 읽는다. 워커 질문은 묶어서 회신하고, 감독 게이트의 추가 요청은 감독이 확인한다([ADR 0030](docs/adr/0030-board-free-text.md)). 러너 표준 질문은 답이 선택지 번호일 때만 판정으로 기록한다.
+- ship 이 전달물을 만든 뒤 새 세션의 Claude 가 전달물을 리뷰하고 지적을 전달물 코멘트로 단다([ADR 0028](docs/adr/0028-change-review.md)).
+- 실행 완료 보고에 리뷰 결과를 더했다. 작업 공간의 역할 정의를 먼저 찾고, 완료 보고를 기동한 워커와 연결한다([ADR 0031](docs/adr/0031-workflow-handoffs.md)).
+- `aw status` 와 `aw gates history` 로 러너 상태와 감독 판정, 자동 · 위임 판정을 함께 본다. 기존 상태와 완료 보고는 그대로 읽는다.
+- GitHub 트래커에서 `aw tracker create` 와 `aw decompose` 로 이슈를 만든다. 명세 단계의 상위 · 선행 관계를 연결하고 중단 뒤에는 생성 기록을 확인한다([ADR 0032](docs/adr/0032-github-issue-creation.md)).
+- GitHub 트래커에서 PR 생성, 리뷰 게시, CI 와 파일 조회, 이슈 상태 변경을 지원한다. `aw health` 는 읽지 못한 전달물을 발견으로 알린다.
+- `aw checks compare` 로 기준 진단을 대조한다. `aw usage` 로 측정한 세션의 계층별 사용량과 재작업을 확인한다.
+- 이관 스킬 `migrate-workflow` 를 더했다. 기존 워크플로와 세션 기록에서 명세 · ADR · CIR 초안을 재구성한다.
+- `setup-project` 가 명세 · ADR · CIR 기록 경로를 묻는다. `setup-project board` 로 Orca 보드 설치와 연결을 안내한다.
+- 새 세션에 부모 세션 변수(`CLAUDE_CODE_SESSION_ID` · `CODEX_THREAD_ID` · `AW_SESSION`)를 넘기지 않는다.
+- 계약 필드 추가: `profile/v1` 에 `runtime.layers` · `change_review` · `tracker.in_progress_label` 과 `models` · `efforts` 의 `change-review` 키, `gate/v1` 에 `continuation` 종류. 기존 profile 과 상태는 그대로 통과한다.
 
-- Orca 보드에서 여섯 계층의 기본 런타임을 각각 고른다. 기존 profile은 그대로 쓴다. [ADR 0029](docs/adr/0029-layer-runtimes.md)
-- 판정 대기 목록의 OTHERS로 직접 답한다. 워커 질문은 묶어서 회신하고, 감독 게이트의 추가 요청은 감독이 확인한다. [ADR 0030](docs/adr/0030-board-free-text.md)
-- 두 기능을 쓰기 전에 워크플로와 보드를 함께 업데이트한다. 이전 워크플로는 `runtime.layers`가 있는 profile을 거부하고 OTHERS 요청을 읽지 못한다.
+## board-v0.1.2 — 2026-12-14
+
+`v0.1.2` 워크플로와 함께 쓴다. 워크플로와 번호를 맞추려고 `board-v0.1.1` 은 건너뛰었다.
+
+- 보드가 계층별 현황으로 열리고, 같은 탭에서 Orca Run 보기로 바꾼다. 요청은 현재 단계를 맡은 계층에서 한 번만 센다([ADR 0027](docs/adr/0027-board-model-settings.md)).
+- 판정 대기 게이트에 YES · NO 를 내면 Run 의 판정 요청으로 저장한다([ADR 0026](docs/adr/0026-board-gate-decisions.md)).
+- 판정 대기 목록의 OTHERS 로 직접 답한다([ADR 0030](docs/adr/0030-board-free-text.md)).
+- 계층 상세에서 런타임별 모델과 effort 를 고르면 `profile.local.toml` 의 그 칸만 고친다([ADR 0027](docs/adr/0027-board-model-settings.md)).
+- 여섯 계층의 기본 런타임을 각각 고른다([ADR 0029](docs/adr/0029-layer-runtimes.md)).
+- 샘플 보드에 여섯 계층을 채우는 합성 상태를 더했다.
 
 ## v0.1.1 — 2026-12-12
 

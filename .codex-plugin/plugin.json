@@ -1,7 +1,7 @@
 {
   "name": "agent-workflow",
   "description": "계층형 에이전트 워크플로: 설계 → 계획 → 실행 → 감독 → 기록. 사람은 결정 · 구현 승인 · 보안 확인 · 머지에서만 개입한다.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT",
   "keywords": ["workflow", "agents", "supervisor", "adr", "cir"],
   "skills": "./skills/",
