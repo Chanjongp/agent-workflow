@@ -843,9 +843,14 @@ class CommandLineTest(TempCase):
 
         def runner(cmd, **kw):
             self.assertEqual(kw["stdin"].read(), b"hello")
+            # 부모 세션 변수를 넘기면 새 세션의 context-usage --target self 가 부모를 잰다.
+            self.assertFalse(set(RT.PARENT_SESSION_ENV) & set(kw["env"]))
+            self.assertEqual(kw["env"]["PATH"], os.environ["PATH"])
             return mock.Mock(returncode=0, stdout=result.encode())
 
-        out = RT.headless_run(str(prompt), str(self.tmp), str(self.tmp / "rt"), name="impl", runner=runner)
+        parent = dict.fromkeys(RT.PARENT_SESSION_ENV, "parent-session")
+        with mock.patch.dict(os.environ, parent):
+            out = RT.headless_run(str(prompt), str(self.tmp), str(self.tmp / "rt"), name="impl", runner=runner)
         self.assertEqual((out["SESSION"], out["EXIT"], out["TOKENS"]), ("s-9", 0, 7))
         self.assertEqual(Path(out["OUTPUT"]).read_text(encoding="utf-8"), "STAGE=implement")
 
@@ -885,12 +890,14 @@ class CommandLineTest(TempCase):
         def runner(cmd, **kw):
             if cmd[1:3] == ["agents", "--json"]:
                 return mock.Mock(returncode=0, stdout=json.dumps(agents))
+            self.assertFalse(set(RT.PARENT_SESSION_ENV) & set(kw["env"]))
             # 실측: --bg 출력의 마지막 낱말이 ID 가 아니다
             return mock.Mock(returncode=0, stdout="Started background session\n")
 
         env = {"CLAUDE_CODE_SESSION_ID": "old-1"}
-        out = RT.launch_session(str(self.tmp), str(prompt), str(receipt), surface="background", name="sup",
-                                op_key="k3", env=env, runner=runner, sleep=lambda s: None)
+        with mock.patch.dict(os.environ, {"CODEX_THREAD_ID": "parent-thread", "AW_SESSION": "parent"}):
+            out = RT.launch_session(str(self.tmp), str(prompt), str(receipt), surface="background", name="sup",
+                                    op_key="k3", env=env, runner=runner, sleep=lambda s: None)
         self.assertEqual((out["LAUNCHED"], out["NEW_SESSION"]), ("yes", "7e7cb0c5"))
         saved = json.loads(receipt.read_text(encoding="utf-8"))
         self.assertEqual((saved["from_session"], saved["new_session"], saved["op_key"]),

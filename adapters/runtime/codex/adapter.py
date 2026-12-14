@@ -242,7 +242,8 @@ def _run_exec(prompt: str, workspace: str, out_dir: Path, *, name: str, model: s
     output = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=out_dir.resolve())) / "last.md"
     env = os.environ.copy()
     env.update(CODEX_HOME=str(codex_home(env)))
-    for key in (SESSION_ENV, "AW_SESSION", ROLE_ENV):
+    # 다른 런타임이 띄운 세션도 부모 세션을 자기 세션으로 읽지 않게 한다(aw context-usage --target self).
+    for key in (SESSION_ENV, "AW_SESSION", ROLE_ENV, "CLAUDE_CODE_SESSION_ID"):
         env.pop(key, None)
     if prof and prof.get("_path"):
         env["AW_PROFILE"] = str(Path(prof["_path"]).resolve())

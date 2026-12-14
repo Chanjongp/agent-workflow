@@ -79,7 +79,7 @@ cd <workspace> && claude -p --output-format json [--model <모델>] [--effort <e
 
 ### 다른 런타임의 러너가 역할을 부를 때
 
-`runtime.layers.role = "claude-code"`이면 다른 런타임의 러너가 `aw runtime spawn_role`로 별도 세션을 띄운다. 설치한 역할 정의를 확인하고 [이름으로 역할을 고른다](https://code.claude.com/docs/en/sub-agents)(`--agent aw-<role>`). 연결된 워크트리의 메인 체크아웃에 역할 정의가 있으면 그 경로를 `--add-dir`로 넘긴다. 역할 입력은 표준 입력으로 보낸다. 인스턴스에 작업 공간과 모델, effort, 세션 ID를 기록한다.
+`runtime.layers.role = "claude-code"`이면 다른 런타임의 러너가 `aw runtime spawn_role`로 별도 세션을 띄운다. 설치한 역할 정의를 확인하고 [이름으로 역할을 고른다](https://code.claude.com/docs/en/sub-agents)(`--agent aw-<role>`). 연결된 워크트리의 메인 체크아웃에 역할 정의가 있으면 그 경로를 `--add-dir`로 넘긴다. 역할 입력은 표준 입력으로 보낸다. 인스턴스에 작업 공간과 모델, effort, 세션 ID를 기록한다. `headless_run`과 `launch_session`으로 띄운 새 세션에는 부모 세션 변수(`CLAUDE_CODE_SESSION_ID` · `CODEX_THREAD_ID` · `AW_SESSION`)를 넘기지 않는다. 새 세션의 `aw context-usage --target self`가 부모 세션을 재지 않게 하기 위해서다.
 
 ### `resume_role` (`tool` 또는 `cli`)
 

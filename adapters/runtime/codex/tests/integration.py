@@ -56,7 +56,8 @@ args = sys.argv[1:]
 text = sys.stdin.read()
 cwd = Path.cwd()
 entry = dict(args=args, cwd=str(cwd), role=os.environ.get("AW_CODEX_ROLE"),
-             profile=os.environ.get("AW_PROFILE"), state=os.environ.get("AW_STATE"))
+             profile=os.environ.get("AW_PROFILE"), state=os.environ.get("AW_STATE"),
+             parent=[k for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "AW_SESSION") if k in os.environ])
 with open(Path(os.environ["CODEX_HOME"]).parent / "calls.jsonl", "a") as calls:
     calls.write(json.dumps(entry) + "\\n")
 if text == "missing session":
@@ -206,6 +207,14 @@ Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="u
         layer = json.loads(self.aw("usage", "W-0001"))["layers"]["L3a"]
         self.assertEqual((layer["sessions"], layer["calls"], layer["rework"]["calls"]), (1, 2, 1))
         self.assertEqual((layer["output"], layer["rework"]["output"]), (16, 8))
+
+    def test_child_session_does_not_inherit_parent_sessions(self):
+        self.fake_codex()
+        self.env.update(CLAUDE_CODE_SESSION_ID="parent-claude", CODEX_THREAD_ID=SESSION, AW_SESSION="parent")
+        self.aw("runtime", "headless_run", "--workspace", str(self.project), "--out-dir", str(self.root),
+                "--prompt", "x")
+        call = json.loads((self.root / "calls.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(call["parent"], [])
 
     def test_headless_failure_does_not_reuse_the_previous_output(self):
         self.fake_codex()
