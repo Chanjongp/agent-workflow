@@ -22,9 +22,9 @@ declare module 'orca' {
     'board.layers': { input: { manual?: unknown; target?: TargetFields }; output: LayersSnapshot }
     /** 현재 Run의 판정 대기 게이트에서 사용자가 고른 응답을 저장한다. */
     'board.gateDecision': { input: GateDecisionInput & { target?: TargetFields }; output: GateDecisionResult }
-    /** 대상 profile 의 계층별 모델 · effort 와 고를 수 있는 값. */
+    /** 대상 profile 의 계층별 런타임 · 모델 · effort 와 고를 수 있는 값. */
     'board.models': { input: { target?: TargetFields }; output: ModelSettings }
-    /** 개인 파일(profile.local.toml)의 모델 · effort 한 칸을 바꾸고 새 값을 돌려준다. */
+    /** 개인 파일(profile.local.toml)의 런타임 · 모델 · effort 한 칸을 바꾸고 새 값을 돌려준다. */
     'board.setModel': { input: ModelChange & { target?: TargetFields }; output: ModelSettings }
   }
 }

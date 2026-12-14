@@ -65,7 +65,8 @@ zone = "Asia/Seoul"
 | `tracker.in_progress_label` | 없음 | 감독 | 진행 상태를 표시할 기존 라벨. 없으면 missing 을 반환한다 |
 | `tracker.repo` | 없음 | 어댑터(github) | 원격 트래커의 저장소 식별자 |
 | `orchestrator.kind` | `inline` | L4 · 어댑터 | `inline` · `orca` |
-| `runtime.targets` | `["claude-code"]` | 설치 · 세션 · L3 | 설치 대상 `claude-code` · `codex`. 자동 세션과 Orca 워커의 기본 런타임은 첫 값 |
+| `runtime.targets` | `["claude-code"]` | 설치 · 세션 · L3 | 설치 대상 `claude-code` · `codex`. 계층별 설정이 없으면 첫 값을 쓴다 |
+| `runtime.layers` | `{}` | 세션 · 워커 · 단계 역할 | `design`(L1) · `plan`(L2) · `runner`(L3) · `role`(L3a) · `supervisor`(L4) · `record`(L5)의 기본 런타임. 팀과 개인 설정을 합친 뒤 각 값이 `runtime.targets`에 있어야 한다 |
 | `stages.list` | `["analyze", "implement", "ship", "verify"]` | L3 | 러너가 띄울 역할과 순서 |
 | `delivery.kind` | `pr` | ship · L4 | `pr` · `patch` · `push` |
 | `delivery.ci_wait` | `snapshot` | ship | `snapshot`: 전달물을 만든 때의 CI 상태만 보고하고 끝낸다. `watch`: CI 가 끝날 때까지 기다린다. 기다리면 역할 세션이 오래 묶이고 컨텍스트를 쓰므로 기본은 `snapshot` 이다. 러너가 나중에 다시 본다 |
@@ -171,23 +172,29 @@ inventory 에서 나왔지만 v1 에 넣지 않은 키다. 넣지 않은 이유�
 
 ```toml
 # .agent-workflow/profile.local.toml — version 줄을 쓰지 않는다
+[runtime.layers]
+runner = "codex" # 팀 runtime.targets에 두 런타임이 있는 경우
+role = "claude-code"
+
 [models]
 deep = { claude-code = "opus" }
 standard = { claude-code = "sonnet" }
 design = { claude-code = "opus" }
-runner = { claude-code = "sonnet" }
+runner = { claude-code = "sonnet", codex = "sample-model" }
 supervisor = { claude-code = "opus" }
 
 [efforts]
 design = { claude-code = "high" }
-runner = { claude-code = "medium" }
+runner = { claude-code = "medium", codex = "high" }
 implement = { claude-code = "medium" }
 
 [limits]
 handoff_context_pct = 50
 ```
 
-새 세션에 적용하려면 `aw runtime launch_session --layer <계층>` 을 쓴다. 명령줄에 준 `--model` · `--effort` 가 해당 값에 우선한다. Orca 자동 워커는 `runner` 설정을 읽고, 작업의 `MODELS` 에 지정된 등급에 모델이 있으면 그 모델이 우선한다. Orca에서 새 세션이나 워커의 effort 를 지정할 때는 모델도 고른다. `inline` 러너는 감독과 세션을 공유한다. [계층별 세션 열기](../../../docs/cli.md#계층별-세션-열기).
+새 세션에 적용하려면 `aw runtime launch_session --layer <계층>`을 쓴다. `--runtime` → `runtime.layers.<계층>` → `runtime.targets`의 첫 값 순으로 런타임을 고른다. 모델과 effort는 고른 런타임의 값을 읽는다. 명령줄에 준 `--model` · `--effort`가 우선한다.
+
+Orca 자동 워커는 `runner` 설정을 읽고, 작업의 `MODELS`에 지정된 등급에 모델이 있으면 그 모델이 우선한다. Orca에서 새 세션이나 워커의 effort를 지정할 때는 모델도 고른다. `inline` 러너는 감독과 세션을 공유한다. `role`은 단계 역할과 역할 정의 생성에 적용한다. 전달물 리뷰는 `change_review.runtime`을 따른다. [계층별 세션 열기](../../../docs/cli.md#계층별-세션-열기).
 
 ### 찾는 곳
 

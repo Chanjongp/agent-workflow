@@ -4,7 +4,7 @@ Codex CLI로 [runtime/v1](../../../contracts/runtime/v1/README.md) 역할을 실
 
 ## 설치와 업데이트
 
-1. 프로젝트 profile의 `runtime.targets` 에 `codex` 를 넣는다. Orca의 자동 워커를 Codex로 열려면 첫 값에 둔다.
+1. 프로젝트 profile의 `runtime.targets` 에 `codex` 를 넣는다. Orca의 자동 워커를 Codex로 열려면 `runtime.layers.runner = "codex"`로 정한다. 단계 역할은 `runtime.layers.role`로 고른다.
 2. `setup-project` 또는 `aw agents gen --runtime codex --target <프로젝트>` 를 실행한다. 단계 역할 다섯 개를 `.codex/agents/aw-*.toml` 에 만들고 `.codex/hooks.json` 에 쓰기 가드를 등록한다. `--scope user` 를 명시하면 Codex 사용자 설정 폴더에 생성한다.
 3. 대상 프로젝트에서 Codex 세션을 열고 `/hooks` 에서 `agent-workflow guard` 를 검토하고 신뢰한다. `GUARD=attached` 는 설정 파일에 등록했다는 뜻이다. `WARN=codex-hook-review-required` 는 신규 또는 변경된 훅을 검토해야 한다는 뜻이다. 사용자 설정에 기록되는 훅 신뢰와 프로젝트 신뢰는 Codex에서 관리한다. [Codex Hooks](https://learn.chatgpt.com/docs/hooks).
 

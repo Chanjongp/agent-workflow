@@ -8,7 +8,8 @@ from pathlib import Path
 
 from . import fsutil, state
 
-LAYERS = ("L1", "L2", "L3", "L3a", "L4", "L5")
+LAYER_KEYS = {"L1": "design", "L2": "plan", "L3": "runner", "L3a": "role", "L4": "supervisor", "L5": "record"}
+LAYERS = tuple(LAYER_KEYS)
 METRICS = ("input", "cached", "output", "duration_ms")
 
 

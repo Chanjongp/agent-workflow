@@ -25,13 +25,16 @@ function band(snap: LayersSnapshot, view: LayersViewState, rerender: () => void,
   }
   return h('nav', { class: 'lband', 'aria-label': '계층 선택' },
     ...LAYER_INFO.map(({ k, name, skill }) => {
+      const runtime = models.runtimeName(k)
+      const summary = models.summary(k)
       const b = h('button',
         { type: 'button', class: `lcard ly-${k}`, title: skill,
           'aria-pressed': String(view.layer === k), 'data-layer': k, 'data-focus': k },
         h('span', { class: 'lname' }, icon(k, 18), name, h('span', { class: 'mono' }, k)),
         h('span', { class: 'n' }, String(snap.counts[k]), h('small', {}, '건 진행 중')),
         h('span', { class: 'hint' }, hints[k]),
-        models.summary(k) && h('span', { class: 'lmodel mono', title: '모델 · effort. 계층을 누르면 바꿀 수 있어요' }, models.summary(k))
+        runtime && h('span', { class: 'lmodel', title: `${runtime} · ${summary}` },
+          h('strong', {}, runtime), h('span', { class: 'mono' }, summary))
       )
       b.addEventListener('click', () => {
         view.layer = view.layer === k ? null : k

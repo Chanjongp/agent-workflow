@@ -21,7 +21,7 @@ def register(sub):
 def run(args):
     prof = load_profile(args)
     if args.capture:
-        rt = _runtime.runtime_module(args, prof)
+        rt = _runtime.runtime_module(args, prof, layer=usage.LAYER_KEYS[args.capture])
         if not hasattr(rt, "session_usage"):
             raise BackendError(2, "unsupported", "이 런타임은 전용 세션 누적치를 제공하지 않는다")
         try:

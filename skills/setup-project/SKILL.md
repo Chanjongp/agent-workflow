@@ -1,6 +1,6 @@
 ---
 name: setup-project
-description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연결한다. 준비물(Python 3.11 이상 · Git)을 확인한다. 처음 연결할 때는 profile 초안을 만들고 계층별 모델과 effort 를 선택할 수 있게 한다. 이미 연결한 프로젝트는 models 모드로 선택을 바꾼다. 사람이 확인한 값만 쓴다. 체크아웃 설치면 link-skills.py 로 스킬을 링크하고, aw agents gen 으로 역할 정의와 훅을 만들고, aw profile check 로 검증한다. 처음 연결할 때, 모델 설정을 바꿀 때, 업데이트 뒤 역할을 다시 맞출 때, 연결을 점검하거나 풀 때 쓴다.
+description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연결한다. 준비물(Python 3.11 이상 · Git)을 확인한다. 처음 연결할 때는 profile 초안을 만들고 계층별 기본 런타임과 모델, effort를 선택할 수 있게 한다. 이미 연결한 프로젝트는 models 모드로 선택을 바꾼다. 사람이 확인한 값만 쓴다. 체크아웃 설치면 link-skills.py 로 스킬을 링크하고, aw agents gen 으로 역할 정의와 훅을 만들고, aw profile check 로 검증한다. 처음 연결할 때, 모델 설정을 바꿀 때, 업데이트 뒤 역할을 다시 맞출 때, 연결을 점검하거나 풀 때 쓴다.
 ---
 
 # setup-project — 프로젝트 연결
@@ -14,7 +14,7 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
 | 호출 | 하는 일 |
 | --- | --- |
 | `<프로젝트 경로>` | 처음 연결한다. 이미 연결된 부분은 건너뛴다 |
-| `models <프로젝트 경로>` | 연결한 프로젝트에서 계층별 모델과 effort 를 선택하고 필요한 역할 정의를 다시 만든다 |
+| `models <프로젝트 경로>` | 연결한 프로젝트에서 계층별 기본 런타임과 모델, effort를 선택하고 필요한 역할 정의를 다시 만든다 |
 | `update <프로젝트 경로>` | 체크아웃의 태그를 바꾸거나 플러그인을 업데이트한 뒤 링크 · 역할 정의 · 훅을 다시 맞추고 검사한다. profile 은 고치지 않는다 |
 | `check <프로젝트 경로>` | 아무것도 쓰지 않고 연결 상태만 보고한다 |
 | `unlink <프로젝트 경로>` | 이 체크아웃을 가리키는 스킬 링크만 지운다 |
@@ -93,8 +93,8 @@ description: 설치 스킬. 대상 프로젝트 하나에 agent-workflow 를 연
 ## 절차 — models
 
 1. 연결 절차 1 · 2 · 4단계로 준비물과 기존 profile 을 확인한다. profile 이 없으면 처음 연결 절차로 간다.
-2. `aw profile show --json` 에서 적용 중인 `runtime.targets` · `orchestrator.kind` · `models` · `efforts` 와 개인 파일 경로를 확인한다. [계층별 모델 선택](references/profile-draft.md#계층별-모델과-effort-선택)에 따라 변경할 값만 고른다.
-3. 변경할 파일과 줄을 보이고 확인받는다. 선택한 모델 · effort 키만 고치고 `aw profile check` 를 돌린다. 검사가 실패하면 이번 변경을 되돌리고 위반을 알린다.
+2. `aw profile show --json` 에서 적용 중인 `runtime.targets` · `runtime.layers` · `orchestrator.kind` · `models` · `efforts` 와 개인 파일 경로를 확인한다. [계층별 모델 선택](references/profile-draft.md#계층별-모델과-effort-선택)에 따라 변경할 값만 고른다.
+3. 변경할 파일과 줄을 보이고 확인받는다. 선택한 계층의 런타임 · 모델 · effort 키만 고치고 `aw profile check` 를 돌린다. 검사가 실패하면 이번 변경을 되돌리고 위반을 알린다.
 4. L3a 모델이나 effort 가 바뀐 런타임의 역할 정의를 연결 절차 6단계로 다시 만든다. 적용값은 `aw profile show --json` 으로 확인하고, 연결 절차 7.3과 출력 규칙에 따라 보고한다.
 
 ## 절차 — update · check · unlink

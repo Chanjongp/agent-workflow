@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from . import fsutil
+from .contracts import gate as gate_contract
 
 
 SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
@@ -36,10 +37,19 @@ def _read(path: Path, project: str, run: str) -> dict | None:
     request, reason, kind, choice = (data.get(k) for k in ("id", "reason", "kind", "choice"))
     if not all(isinstance(v, str) for v in (request, reason, kind, choice)):
         return None
-    choices = OPTIONS.get(kind, ())
-    if not SAFE_ID.fullmatch(request) or choice not in choices or len(reason) > 500:
+    if not SAFE_ID.fullmatch(request) or len(reason) > 500 or "\0" in reason:
         return None
-    if choice == choices[1] and not reason.strip():
+    if choice == "others":
+        options = data.get("options")
+        if kind not in gate_contract.KINDS or not reason.strip():
+            return None
+        if not isinstance(options, list) or not 2 <= len(options) <= gate_contract.MAX_OPTIONS:
+            return None
+        if not all(isinstance(opt, str) and opt.strip() for opt in options):
+            return None
+        return data
+    choices = OPTIONS.get(kind, ())
+    if choice not in choices or (choice == choices[1] and not reason.strip()):
         return None
     return data
 
@@ -52,17 +62,40 @@ def pending(prof: dict, run: str) -> list[dict]:
 
 def gate_status(request: dict, gates: dict[str, dict]) -> str:
     gate = gates.get(request["gate"])
-    if gate is None or gate.get("kind") != request["kind"] or request["choice"] not in (gate.get("options") or []):
+    if gate is None or gate.get("kind") != request["kind"]:
+        return "stale"
+    options = gate.get("options") or []
+    if request["choice"] == "others":
+        if options != request["options"]:
+            return "stale"
+    elif request["choice"] not in options:
         return "stale"
     if gate.get("status") == "pending":
         return "pending"
-    if gate.get("status") == "resolved" and gate.get("resolution") == resolution(request):
+    answer = resolution(request)
+    if gate.get("status") == "resolved" and answer and gate.get("resolution") == answer:
         return "resolved"
     return "stale"
 
 
-def resolution(request: dict) -> str:
+def resolution(request: dict) -> str | None:
+    """감독이 직접 검토할 글은 게이트 판정으로 바꾸지 않는다."""
     choice = request["choice"]
+    if choice == "others":
+        text = request["reason"].strip()
+        if request["kind"] not in gate_contract.WORKER_KINDS:
+            return None
+        options = request["options"]
+        # 번호와 선택지 본문이 다른 답을 뜻하면 감독에게 확인을 맡긴다.
+        if text.isdigit() and text not in {str(n) for n in range(1, len(options) + 1)}:
+            return None
+        if text in options and not text.isdigit():
+            text = str(options.index(text) + 1)
+        if text in options and text != str(options.index(text) + 1):
+            return None
+        if len(text.splitlines()) != 1 or " / " in text:
+            return None  # decision/v1의 다른 답과 섞인다.
+        return text
     if choice in ("revise-plan", "needs-fix", "hold"):
         return f"{choice}: {request['reason']}"
     return choice

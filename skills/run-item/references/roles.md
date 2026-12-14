@@ -44,15 +44,15 @@ ship 입력에는 `REVIEW_ROUND` 와 `REVIEW_MODELS` 가 늘 들어간다(자동
 
 ## 띄우기
 
-1. 등급을 정한다. 기동 명세 `MODELS` 의 역할 등급이 먼저고, 없으면 역할 정의의 `tier` 다. runtime/v1 `model_for` 로 모델을 정하고 `spawn_role` 호출 때 고정한다. 역할 정의는 등급만 갖고 모델은 상속으로 둔다. 인계 · 재시도로 다시 띄울 때도 같은 등급 · 모델을 쓴다.
-2. `check_role`을 지원하면 `aw runtime check_role --role <역할> --workspace <작업 공간>`으로 먼저 정의를 확인한다. runtime/v1 `spawn_role`(`role` · `instance` · `input` · `tier` · `workspace`)로 띄운다. 작업 공간 경로는 절대 경로로 준다. 현재 세션의 런타임에 맞는 호출과 재개 방법을 고른다. [runtime/v1 어댑터 대응](../../../contracts/runtime/v1/README.md#어댑터-대응).
+1. `aw profile show --json`에서 단계 역할의 런타임을 확인한다. `runtime.layers.role`이 없으면 `runtime.targets`의 첫 값을 쓴다. 기동 명세 `MODELS` 의 역할 등급이 먼저고, 없으면 역할 정의의 `tier` 다. runtime/v1 `model_for` 로 모델을 정하고 `spawn_role` 호출 때 고정한다. 역할 정의는 등급만 갖고 모델은 상속으로 둔다. 인계 · 재시도로 다시 띄울 때도 같은 등급 · 모델을 쓴다.
+2. `check_role`을 지원하면 `aw runtime check_role --role <역할> --workspace <작업 공간>`으로 먼저 정의를 확인한다. runtime/v1 `spawn_role`(`role` · `instance` · `input` · `tier` · `workspace`)로 띄운다. 작업 공간 경로는 절대 경로로 준다. 러너와 역할의 런타임이 같고 어댑터가 `tool` 호출을 지원하면 해당 도구를 쓴다. 그 밖에는 `aw runtime spawn_role`을 쓴다. 러너의 런타임을 인자로 넘기지 않는다. [runtime/v1 어댑터 대응](../../../contracts/runtime/v1/README.md#어댑터-대응).
 3. 역할이 끝날 때까지 포그라운드로 기다린다. 기다리는 동안 다른 일을 하지 않는다.
 4. 역할의 마지막 메시지(`OUTPUT`)를 `<work_dir>/reports/<인스턴스>-<n>.md` 로 저장한다.
 5. `spawn_role` 이 `2 no-role` 이면 멈추고 역할 정의 설치(runtime/v1 `install_guard`)를 안내한다. `GUARD=unsupported` 면 입력 블록 뒤 사람 글로 쓰기 범위를 묶고, ledger 에 가드 없음을 남긴다.
 
 같은 인스턴스에 이어 보낼 때(결정 답 · 빠진 줄 요청 · 반영 지시 · 후속):
 
-1. runtime/v1 `resume_role`(`instance` = 상태 `roles.<stage>`, `message`)을 부른다.
+1. runtime/v1 `resume_role`(`instance` = 상태 `roles.<stage>`, `message`)을 부른다. 처음 띄운 방법을 유지한다. 별도 세션은 `aw runtime resume_role`로 재개한다. 기본 런타임을 바꿔도 기존 인스턴스를 따른다.
 2. `RESUMED=no`(세션이 닫힘)면 이름에 `-h<m>` 을 붙인 새 인스턴스를 `spawn_role` 로 띄운다. 역할 인계 파일이 있으면 `RESUME_FROM`, 받은 답이 있으면 `DECISIONS_ANSWERED` 를 넣는다. ship 을 다시 띄우면 지금 상태를 되돌림 뒤 입력으로 주고, 같은 등급을 쓴다.
 
 ## 보고 처리

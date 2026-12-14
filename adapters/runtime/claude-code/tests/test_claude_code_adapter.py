@@ -13,6 +13,7 @@ import io
 import json
 import os
 import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -162,6 +163,69 @@ class AgentsGenTest(TempCase):
     def gen(self, *extra):
         return run_cli(["agents", "gen", "--runtime", "claude-code", "--target", str(self.ws.project),
                         "--roles-dir", str(self.ws.roles), *extra])
+
+    def test_cli_role_from_another_runtime_reuses_the_installed_agent(self):
+        local = self.ws.profile.with_name("profile.local.toml")
+        local.write_text('[runtime]\ntargets = ["codex", "claude-code"]\nlayers = { role = "claude-code" }\n'
+                         '[efforts]\nimplement = { claude-code = "medium" }\n', encoding="utf-8")
+        fake = self.tmp / "claude"
+        fake.write_text(f"""#!{sys.executable}
+import json, sys
+from pathlib import Path
+with Path("calls").open("a") as f:
+    print(json.dumps(sys.argv[1:]), file=f)
+print(json.dumps(dict(session_id="sample-id", result=sys.stdin.read())))
+""", encoding="utf-8")
+        fake.chmod(0o755)
+        env = dict(os.environ, PATH=str(self.tmp) + os.pathsep + os.environ["PATH"], AW_PROFILE=str(self.ws.profile))
+
+        def aw(*args, code=0):
+            p = subprocess.run([sys.executable, str(awf.REPO_ROOT / "scripts/aw.py"), *args],
+                               cwd=self.ws.project, env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(p.returncode, code, p.stdout + p.stderr)
+            return kv(p.stdout)
+
+        start = ("runtime", "spawn_role", "--role", "implement", "--instance", "implement-w-0001-1",
+                 "--input", "작업 입력", "--tier", "deep")
+        self.assertEqual(aw(*start, code=2)["ERROR"], "no-role")
+        self.assertEqual(aw("agents", "gen", "--target", str(self.ws.project),
+                            "--roles-dir", str(self.ws.roles))["GUARD"], "attached")
+        self.assertTrue((self.agents / "aw-implement.md").is_file())
+        first = aw(*start)
+        self.assertEqual(Path(first["OUTPUT"]).read_text(), "작업 입력")
+        local.write_text('[runtime]\ntargets = ["codex", "claude-code"]\n', encoding="utf-8")
+        self.assertEqual(aw(*start)["EXISTING"], "yes")
+        transcript = RT.projects_dir() / "sample" / "sample-id.jsonl"
+        transcript.parent.mkdir(parents=True)
+        transcript.write_text(assistant((100, 200, 300)), encoding="utf-8")
+        usage = aw("context-usage", "--target", "instance:" + first["INSTANCE"], "--subagent-tokens", "500")
+        self.assertEqual((usage["CONTEXT_TOKENS"], usage["HANDOFF"]), ("600", "yes"))
+        result = aw("runtime", "resume_role", "--instance", first["INSTANCE"], "--message", "작업 답변")
+        self.assertEqual(result["RESUMED"], "yes")
+        self.assertEqual(Path(result["OUTPUT"]).read_text(), "작업 답변")
+        calls = [json.loads(line) for line in (self.ws.project / "calls").read_text().splitlines()]
+        self.assertEqual(len(calls), 2)
+        for call in calls:
+            self.assertEqual([call[call.index(k) + 1] for k in ("--agent", "--model", "--effort")],
+                             ["aw-implement", "opus", "medium"])
+            self.assertNotIn("작업 답변", call)
+        self.assertEqual(calls[1][calls[1].index("--resume") + 1], "sample-id")
+
+    def test_cli_role_uses_the_main_definition_only_for_a_linked_workspace(self):
+        self.assertEqual(self.gen()[0], 0)
+        git = ["git", "-C", str(self.ws.project)]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "--allow-empty", "-qm", "fixture"], check=True)
+        workspace = self.tmp / "linked"
+        subprocess.run([*git, "worktree", "add", "-q", "-b", "fixture", str(workspace)], check=True)
+        prof = self.ws.prof()
+        self.assertEqual(RT._agent_root(prof, workspace, "implement"), self.ws.project)
+        self.assertIsNone(RT._agent_root(prof, self.ws.project, "implement"))
+        with self.assertRaises(RT.BackendError):
+            RT._agent_root(prof, self.tmp, "implement")
+        with self.assertRaises(ValueError):
+            RT._agent_root(prof, workspace, "../other")
 
     def test_generates_frontmatter(self):
         code, out, err = self.gen()
@@ -325,6 +389,16 @@ class ContextUsageTest(TempCase):
     def usage(self, *extra) -> tuple[int, dict]:
         code, out, _ = run_cli(["context-usage", "--runtime", "claude-code", *extra])
         return code, kv(out)
+
+    def test_self_uses_the_running_session_instead_of_the_first_target(self):
+        self.ws.profile.with_name("profile.local.toml").write_text(
+            '[runtime]\ntargets = ["codex", "claude-code"]\nlayers = { supervisor = "claude-code" }\n')
+        self.transcript([assistant((100, 200, 300))], RT.projects_dir() / "sample" / "supervisor.jsonl")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "supervisor", "CODEX_THREAD_ID": ""}):
+            code, out, _ = run_cli(["context-usage", "--target", "self"])
+            self.assertEqual((code, kv(out)["CONTEXT_TOKENS"]), (0, "600"))
+            _, forced, _ = run_cli(["context-usage", "--runtime", "codex", "--target", "self"])
+            self.assertEqual(kv(forced)["CONTEXT_PCT"], "unknown")
 
     def test_percentage_with_known_window(self):
         code, r = self.usage("--transcript", str(self.sample()), "--window", "200000")

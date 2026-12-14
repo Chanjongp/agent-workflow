@@ -1,6 +1,6 @@
 # Agent Workflow Board (orca 플러그인)
 
-한 탭에서 프로젝트의 계층별 현황과 Orca Run을 전환한다. 계층 카드를 누르면 그 계층이 맡은 요청을 보고, 그 계층의 모델과 effort 를 고를 수 있다. Run에서는 워커의 터미널이나 감독 워크스페이스로 이동할 수 있다. 판정은 감독 세션에서 한다. [보드 설계](../docs/adr/0014-orca-board-plugin.md)
+한 탭에서 프로젝트의 계층별 현황과 Orca Run을 전환한다. 계층 카드를 누르면 그 계층이 맡은 요청을 보고, 기본 런타임과 모델, effort를 고를 수 있다. Run에서는 워커의 터미널이나 감독 워크스페이스로 이동할 수 있다. L4 감독의 판정 대기 목록에서 질문에 직접 답할 수 있다. [보드 설계](../docs/adr/0014-orca-board-plugin.md)
 
 ## 설치와 샘플 열기
 
@@ -34,7 +34,8 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
 - 터미널 출력은 기본으로 읽지 않는다. `tailLines`를 1 이상으로 지정하면 출력 마지막 줄을 카드에서 볼 수 있다.
 - GitHub 조회는 대상 저장소와 PR 번호가 있을 때 `gh pr view`로 수행한다. 해당 호스트의 기존 `gh` 인증을 사용한다.
 - 보드 열기 명령은 설정된 경로에 파일이 없을 때 새 보드 파일을 만든다.
-- 계층 상세에서 모델이나 effort 를 고르면 대상 profile.toml 옆의 `profile.local.toml` 에서 그 한 칸만 고친다. 팀 `profile.toml` 은 고치지 않는다. Codex 모델 목록은 `$CODEX_HOME/models_cache.json`(기본 `~/.codex`)에서 읽는다.
+- 계층 상세에서 기본 런타임이나 모델, effort를 고르면 대상 profile.toml 옆의 `profile.local.toml` 에서 그 한 칸만 고친다. 팀 `profile.toml` 은 고치지 않는다. Codex 모델 목록은 `$CODEX_HOME/models_cache.json`(기본 `~/.codex`)에서 읽는다.
+- 판정 요청과 사유, 직접 쓴 답변은 `<state_dir>/board-decisions/<run>`에 저장한다. 감독에게 보내는 알림에는 고정 문구만 넣는다. 답변에는 비밀번호나 개인정보를 쓰지 않는다.
 
 ## 보기 두 가지
 
@@ -70,7 +71,7 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
 계층별 현황에서 카드를 누르면 선택한 계층이 맡은 요청이 보인다. 전체 계층을 누르거나 같은 카드를 다시 누르면 전체 목록으로 돌아간다.
 
 - 진행 중인 요청에서 화살표가 있는 제목을 누르면 거친 단계와 남은 단계를 펼쳐 볼 수 있다. 보드를 새로고침해도 펼친 요청과 선택한 경로 필터는 유지된다.
-- 판정 대기 버튼을 누르면 L4 감독의 질문 목록으로 이동한다. 지원하는 Orca 게이트는 질문 오른쪽에 YES · NO 버튼이 있다. NO를 누르면 사유를 입력한다.
+- 판정 대기 버튼을 누르면 L4 감독의 질문 목록으로 이동한다. 아래 네 가지 Orca 게이트에는 YES · NO · OTHERS가 보인다. NO를 누르면 사유를 입력한다.
 
 | 게이트 | YES | NO |
 | --- | --- | --- |
@@ -79,23 +80,29 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
 | 보안 | 보안 확인 통과 | 사유를 구현 단계에 보내 보안 수정 |
 | 머지 | 이미 머지된 전달물 확인 | 사유와 함께 머지 보류 |
 
-판정 요청은 대상 Run에 저장되고 감독이 기존 게이트 절차로 처리한다. 바로 깨울 감독이 없으면 다음 `gates` 호출에서 이어간다. 그 밖의 게이트는 감독 세션에서 원래 선택지로 판정한다.
+- **직접 답하려면** OTHERS를 누르고 500자 이내로 적은 뒤 답변 전달을 누른다. 워커 질문은 선택지 번호나 직접 쓴 답을 받는다. 같은 묶음에 있는 질문에 모두 답하면 감독이 워커에게 한 번만 회신한다.
+- 감독이 만든 게이트에서는 OTHERS로 추가 요청을 보낸다. 감독이 내용을 확인하고 필요한 판정을 다시 받는다. 직접 쓴 답변만으로 구현 승인이나 보안 확인, 머지 확인을 처리하지 않는다.
+- 요청을 저장하면 감독 처리 대기가 보인다. 감독이 바로 알림을 받지 못하면 다음 `gates` 호출에서 이어간다. [ADR 0030](../docs/adr/0030-board-free-text.md)
 - 좁은 화면에서는 요청마다 현재 계층과 상태를 함께 보여 준다. 끝난 작업 항목과 명세, 게이트도 세로로 읽을 수 있다.
 
 #### 계층별 모델과 effort
 
-계층 카드 아래에 첫 런타임(`runtime.targets` 의 첫 값)의 모델과 effort 가 보인다. 카드를 누르면 계층 상세 맨 위에서 런타임마다 선택 상자로 고를 수 있다. 고르면 바로 저장한다. [ADR 0027](../docs/adr/0027-board-model-settings.md)
+1. 계층 카드를 누르고 **기본 런타임**에서 프로젝트에 연결한 런타임(`runtime.targets`) 중 하나를 고른다. 해당 계층의 `runtime.layers` 값만 바뀐다.
+2. Claude Code와 Codex 열에서 각각 모델과 effort를 고른다. 개인 설정에 바로 저장된다. 기본 런타임을 바꿔도 다른 열의 값은 유지된다. 카드에는 선택한 런타임의 값이 보인다.
+3. 기본 런타임을 첫 항목으로 되돌리면 팀 설정을 따른다. 팀 설정이 없으면 `runtime.targets`의 첫 값을 쓴다. 새 세션을 열 때 명시한 `--runtime`이 우선한다. [ADR 0029](../docs/adr/0029-layer-runtimes.md)
+
+계층별 런타임과 직접 답변을 쓰려면 워크플로와 보드를 함께 업데이트한다.
 
 | 계층 | 고르는 키 | 적용 시점 |
 | --- | --- | --- |
 | L1 · L2 · L5 | `models.design` · `plan` · `record`, `efforts` 같은 키 | 새 세션 |
 | L3 | `models.runner` · `efforts.runner` | 다음에 띄우는 러너 워커. inline 러너는 감독 세션을 함께 쓴다 |
-| L3a | `models.deep` · `models.standard`, `efforts.analyze` · `implement` · `review` · `ship` · `verify` | 대상 프로젝트에서 `aw agents gen` 으로 역할 정의를 다시 만든 뒤 |
-| L3a 전달물 리뷰 | `models.change-review` · `efforts.change-review`(비우면 `claude-opus-5-5` · `medium`) | 다음 전달물 리뷰부터. 역할 정의를 다시 만들지 않는다 |
+| L3a | `models.deep` · `models.standard`, `efforts.analyze` · `implement` · `review` · `ship` · `verify` | 새 역할부터 적용한다. 역할 모델이나 effort를 바꾸면 대상 프로젝트에서 `aw agents gen --runtime <런타임> --target .`으로 역할 정의를 다시 만든다 |
+| L3a 전달물 리뷰 | `models.change-review` · `efforts.change-review`(비우면 `claude-opus-5-5` · `medium`) | 다음 전달물 리뷰부터 `change_review.runtime`을 따른다 |
 | L4 | `models.supervisor` · `efforts.supervisor` | 새 감독 세션 또는 감독 인계 |
 
 - 지금 돌고 있는 세션과 워커는 바뀌지 않는다.
-- 첫 항목은 개인 값을 지운다. 팀 `profile.toml` 에 값이 있으면 `팀 설정 · <값>`, 없으면 `<런타임> 기본값` 으로 보인다.
+- 모델과 effort 선택 상자의 첫 항목은 개인 값을 지운다. 팀 `profile.toml` 에 값이 있으면 `팀 설정 · <값>`, 없으면 `<런타임> 기본값` 으로 보인다.
 - 모델 목록: claude-code 는 세션 모델 별칭(`opus` · `sonnet` · `haiku` · `fable` · `opusplan`), codex 는 Codex 모델 목록에서 보이는 모델을 priority 순으로 보인다. effort 목록은 그 계층에 적용되는 모델이 받는 값이다. 목록에 없는 지금 값은 `(목록 밖)` 으로 남는다.
 - 화면이 읽은 뒤 개인 파일이 바뀌었으면 저장하지 않고 다시 고르라고 알린다. 임시 파일에 쓴 뒤 이름을 바꾸므로 반쯤 쓴 파일이 남지 않는다. 권한은 `0600` 이다.
 - 개인 파일의 값은 한 줄 표(`runner = { codex = "…" }`), `[models.runner]` 표, `[models]` 아래 점 키 꼴을 고칠 수 있다. 그 밖의 꼴이면 고치지 않고 파일에서 직접 고치라고 알린다.
@@ -187,13 +194,13 @@ profile 에서 읽는 키: `project.name`(없으면 `<프로젝트 루트>/.agen
 
 ## 데이터 출처
 
-orca 플러그인 API 에는 Run · Task · 게이트 조회가 없다. 그래서 워커(`src/worker.ts`)가 orca CLI 를 직접 부른다. `src/cli.ts` 의 허용 목록 밖 명령은 프로세스를 띄우기 전에 거부한다. 허용 목록에 상태를 바꾸는 오케스트레이션 명령은 없다.
+orca 플러그인 API 에는 Run · Task · 게이트 조회가 없다. 그래서 워커(`src/worker.ts`)가 orca CLI 를 직접 부른다. `src/cli.ts` 의 허용 목록 밖 명령은 프로세스를 띄우기 전에 거부한다. 판정을 제출할 때는 대상 Run에 고정 알림을 보낸다. 게이트 처리는 감독이 한다.
 
 | 화면 | 명령 |
 | --- | --- |
 | Run 목록 · 선택 | `orchestration run-list`, `run-show --full` |
 | 워커 카드 | `task-list --full` 의 dispatched Task, `worker-list`, `worker-show`, `terminal read --limit N` |
-| 게이트 | `gate-list --status pending --full` |
+| 게이트 | `gate-list --status pending --full`, 판정 요청을 저장한 뒤 `orchestration send`로 감독에게 알림 |
 | 감독 카드 | 영수증의 `new_session` → `agent show`. 영수증이 없으면 `agent list` |
 | 터미널 열기 | `terminal switch` |
 | 감독 세션으로 이동 | `worktree activate --worktree id:<worktreeId>` |
@@ -210,7 +217,7 @@ orca 플러그인 API 에는 Run · Task · 게이트 조회가 없다. 그래�
 - orca 는 오케스트레이션 이벤트를 플러그인에 주지 않는다. 보드는 주기 갱신과 `agent.status.changed` 로 다시 읽는다.
 - 러너 워커 안의 단계 역할(서브에이전트) 진행은 orca 가 모른다. 카드에는 터미널 마지막 줄로만 보인다. 층 보기는 state/v1 `stage` 로 보인다.
 - CLI JSON 모양은 orca 판이 바뀌면 달라질 수 있다. 확인한 판: orca 1.4.288.
-- 개인 덮어쓰기는 profile.toml 옆의 `profile.local.toml` 만 읽는다. profile/v1 이 함께 찾는 메인 체크아웃의 개인 파일과 `AW_PROFILE_LOCAL` 은 읽지 않는다. 그 값이 필요하면 보드 파일이나 설정에 직접 적는다. 모델과 effort 도 같다. profile 이 워크트리 안에 있으면 보드가 고친 값은 그 워크트리에만 적용되고, `AW_PROFILE_LOCAL` 을 쓰면 그 파일의 값이 보드가 고친 값을 이긴다.
+- 개인 덮어쓰기는 profile.toml 옆의 `profile.local.toml` 만 읽는다. profile/v1 이 함께 찾는 메인 체크아웃의 개인 파일과 `AW_PROFILE_LOCAL` 은 읽지 않는다. 그 값이 필요하면 보드 파일이나 설정에 직접 적는다. 계층별 런타임과 모델, effort도 같다. profile 이 워크트리 안에 있으면 보드가 고친 값은 그 워크트리에만 적용되고, `AW_PROFILE_LOCAL` 을 쓰면 그 파일의 값이 보드가 고친 값을 이긴다.
 - 확장자는 `.awboard` 다. 다른 플러그인과 확장자가 겹치지 않게 골랐다.
 
 ## 소스 배포
@@ -241,9 +248,9 @@ orca plugin check . --json
 | `src/layers/items.ts` | L3 러너 · L3a 단계 역할 · L4의 현재 단계, 종료 항목 |
 | `src/layers/supervision.ts` | L4의 판정 대기 질문과 대기열 |
 | `src/cli.ts` | orca · gh 허용 목록과 동시 실행 제한 |
-| `src/model-settings.ts` · `src/model-files.ts` | 계층별 모델 · effort 읽기, 선택지, 개인 파일 한 칸 고치기 |
+| `src/model-settings.ts` · `src/model-files.ts` | 계층별 런타임 · 모델 · effort 읽기, 선택지, 개인 파일 한 칸 고치기 |
 | `src/worker.ts` | 요청 처리 · 캐시 · 상태 표시줄 |
 | `editor/config.ts` · `editor/board.ts` | 보드 파일 해석, 보기 전환과 갱신 |
 | `editor/layers.ts` · `editor/run.ts` · `editor/ui.ts` | 계층별 현황, Run 화면, 공통 화면 요소 |
-| `editor/models.ts` | 계층 카드의 모델 요약과 계층 상세의 모델 · effort 선택 상자 |
+| `editor/models.ts` | 계층 카드의 요약과 계층 상세의 런타임 · 모델 · effort 선택 상자 |
 | `editor/styles.ts` | Orca 테마와 화면 너비에 따라 달라지는 보드 스타일 |

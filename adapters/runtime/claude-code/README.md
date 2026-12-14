@@ -15,7 +15,7 @@
 | 인계 훅 | `cli` | 구현 | `aw hook context` · `hook_context()`. 아래 인계 훅 절 |
 | 상태 줄 도우미 · `usage_limits` | `cli` | 구현(함수) | `aw hook statusline` · `statusline()` · `usage_limits()` |
 | `model_for` | `cli` | 구현(함수) | `model_for()` |
-| `headless_run` · `resume_role`(cli 꼴) | `cli` | 구현(함수) | 명령 줄: `build_headless_cmd()` · `build_resume_cmd()`, 실행: `headless_run()` |
+| `headless_run` · `spawn_role` · `resume_role` | `cli` | 구현 | `headless_run()` · `spawn_role()` · `resume_role()` |
 | `launch_session` | `cli` | 구현(함수) | 명령 줄: `build_launch_cmd()` · `manual_command()`, 실행: `launch_session()` |
 | `spawn_role` · `resume_role`(tool 꼴) | `tool` | 도구 인자만 | `spawn_role_args()` · `resume_role_args()`. 아래 `spawn_role` 절 |
 | `session_state` | `cli` | 일부(함수) | `session_id()` · `session_state()`. 이 세션만 `working`, 그 밖은 `unknown` |
@@ -61,7 +61,7 @@ cd <workspace> && claude -p --output-format json [--model <모델>] [--effort <e
 
 ### `spawn_role` (`tool`)
 
-세션이 Agent 도구를 부른다. inline 오케스트레이터에서 역할은 러너 세션 안의 서브에이전트로 뜬다. 그래서 `spawn_role` 은 코드가 실행하는 연산이 아니라 러너 스킬의 지시다(스킬이 아래 인자로 Agent 도구를 부르라고 적는다). `spawn_role_args()` 는 같은 인자를 만들어 스킬 문서 · 테스트의 기준으로 쓴다. 역할 정의(`aw-<role>.md`)가 없으면 `RoleNotInstalled`(runtime/v1 `2 no-role`)를 낸다.
+러너와 단계 역할이 모두 Claude Code면 러너가 Agent 도구를 부른다. 역할은 러너 세션 안의 서브에이전트로 뜬다. `spawn_role_args()` 는 같은 인자를 만들어 스킬 문서 · 테스트의 기준으로 쓴다. 역할 정의(`aw-<role>.md`)가 없으면 `RoleNotInstalled`(runtime/v1 `2 no-role`)를 낸다.
 
 | Agent 도구 인자 | 값 |
 | --- | --- |
@@ -76,6 +76,10 @@ cd <workspace> && claude -p --output-format json [--model <모델>] [--effort <e
 - 서브에이전트는 자동 메모리를 받지 않는다. 역할이 읽을 지식 파일은 역할 지시에 경로로 준다.
 - 서브에이전트의 현재 폴더는 명령마다 메인 체크아웃으로 돌아간다. 역할 지시에 "셸 명령은 `cd <작업 공간> && …` 로 시작한다"를 넣는다.
 - 중첩은 기본 3단계까지다(`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). 감독 세션 → 역할 → 하위 역할(리뷰)이 한도 안에 든다. 역할이 하위 역할을 띄우려면 역할 정의의 능력에 `spawn` 이 있어야 한다(생성한 정의의 `tools` 에 Agent 가 들어간다).
+
+### 다른 런타임의 러너가 역할을 부를 때
+
+`runtime.layers.role = "claude-code"`이면 다른 런타임의 러너가 `aw runtime spawn_role`로 별도 세션을 띄운다. 설치한 역할 정의를 확인하고 [이름으로 역할을 고른다](https://code.claude.com/docs/en/sub-agents)(`--agent aw-<role>`). 연결된 워크트리의 메인 체크아웃에 역할 정의가 있으면 그 경로를 `--add-dir`로 넘긴다. 역할 입력은 표준 입력으로 보낸다. 인스턴스에 작업 공간과 모델, effort, 세션 ID를 기록한다.
 
 ### `resume_role` (`tool` 또는 `cli`)
 

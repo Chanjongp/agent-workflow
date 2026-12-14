@@ -62,6 +62,34 @@ class SessionTestBase(unittest.TestCase):
 
 
 class LaunchTest(SessionTestBase):
+    def test_each_session_layer_selects_its_own_runtime_and_accepts_an_override(self):
+        with self.profile_path.open("a", encoding="utf-8") as f:
+            f.write('\n[runtime]\ntargets = ["codex", "claude-code"]\n')
+            for layer in profile.SESSION_LAYERS:
+                f.write(f'\n[models.{layer}]\ncodex = "sample-{layer}"\nclaude-code = "sonnet"\n'
+                        f'[efforts.{layer}]\ncodex = "high"\nclaude-code = "medium"\n')
+        self.profile_path.with_name("profile.local.toml").write_text(
+            '[runtime.layers]\ndesign = "claude-code"\nrunner = "claude-code"\n'
+            'supervisor = "claude-code"\nplan = "codex"\n', encoding="utf-8")
+        def dry(*args):
+            p = subprocess.run([*AW, "runtime", "launch_session", "--workspace", str(self.root),
+                                "--prompt", f"@{self.prompt}", "--receipt", str(self.receipt), "--dry-run", *args],
+                               capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            return p.stdout
+
+        for layer in profile.SESSION_LAYERS:
+            out = dry("--layer", layer)
+            if layer in ("plan", "record"):
+                self.assertIn("--agent codex", out)
+                self.assertIn(f"--model sample-{layer} --effort high", out)
+            else:
+                self.assertIn("--agent claude", out)
+                self.assertIn("--model sonnet --effort medium", out)
+        override = dry("--layer", "supervisor", "--runtime", "codex")
+        self.assertIn("--model sample-supervisor --effort high", override)
+        self.assertIn("--agent codex", dry())
+
     def test_cli_layer_preferences_for_selected_runtime_and_retry(self):
         base = self.profile_path.read_text(encoding="utf-8")
         settings = ('\n[runtime]\ntargets = ["claude-code", "codex"]\n'

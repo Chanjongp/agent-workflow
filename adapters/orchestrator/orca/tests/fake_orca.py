@@ -224,6 +224,10 @@ def handle(state: dict, cmd: str, o: dict):
                 t["result"] = json.dumps({"provenance": "worker_report", "outcome": o["outcome"], "messageId": m["id"],
                                           "subject": o.get("subject", ""), "body": body_of(o)}, ensure_ascii=False)
             return {"messageId": m["id"], "lifecycle": "completed", "next": "Recorded. End your turn."}
+        if o["to"].startswith("run:"):
+            run = need(state, "run", o["to"].removeprefix("run:"))
+            m = mail(state, run["id"], caller, o["to"], o.get("type", "status"), o.get("subject", ""), body_of(o))
+            return {"messageId": m["id"]}
         wid = o["to"].split(":", 1)[1]
         w = need(state, "worker", wid)
         m = mail(state, w["runId"], f"run:{w['runId']}", o["to"], "status", o.get("subject", ""), body_of(o))

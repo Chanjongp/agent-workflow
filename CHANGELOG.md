@@ -17,6 +17,12 @@
 - GitHub 트래커에서 PR 생성, 리뷰 게시, CI와 파일 조회, 이슈 상태 변경을 지원한다. `aw health`는 읽지 못한 전달물을 발견으로 알린다.
 - `aw checks compare`로 기준 진단을 대조한다. `aw usage`로 측정한 세션의 계층별 사용량과 재작업을 확인한다.
 
+## 다음 보드 · 워크플로 릴리스
+
+- Orca 보드에서 여섯 계층의 기본 런타임을 각각 고른다. 기존 profile은 그대로 쓴다. [ADR 0029](docs/adr/0029-layer-runtimes.md)
+- 판정 대기 목록의 OTHERS로 직접 답한다. 워커 질문은 묶어서 회신하고, 감독 게이트의 추가 요청은 감독이 확인한다. [ADR 0030](docs/adr/0030-board-free-text.md)
+- 두 기능을 쓰기 전에 워크플로와 보드를 함께 업데이트한다. 이전 워크플로는 `runtime.layers`가 있는 profile을 거부하고 OTHERS 요청을 읽지 못한다.
+
 ## v0.1.1 — 2026-12-12
 
 - 설치에서 계층별 모델과 effort 를 고른다([ADR 0022](docs/adr/0022-layer-model-settings.md)). `profile/v1` 의 `models` · `efforts` 에 계층 키 `design` · `plan` · `runner` · `supervisor` · `record` 를 더했다(필드 추가, 기존 프로필은 그대로 통과한다).

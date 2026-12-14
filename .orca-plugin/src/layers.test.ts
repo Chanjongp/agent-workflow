@@ -181,6 +181,7 @@ test('gh is limited to pr view with json output', () => {
 
 test('gatherLayers reads items, inline runs, orca runs of the project, specs and gh', async () => {
   const files: Record<string, string> = {
+    '/s/board-decisions/run_a/g1.json': '{}',
     '/s/items/W-0001.json': JSON.stringify({ key: 'W-0001', route: 'standard', stage: 'ship', status: 'active', change_ref: '57', spec_ref: 'SPEC-0001' }),
     '/s/items/W-0002.json': JSON.stringify({ key: 'W-0002', route: 'direct', stage: 'done', status: 'done', change_ref: '58' }),
     '/s/runs/run-20300101-0900/run.json': '{}',
@@ -217,7 +218,8 @@ test('gatherLayers reads items, inline runs, orca runs of the project, specs and
         if (args[1] === 'task-list') {
           return { tasks: [{ id: 't1', task_title: 'run W-0004 검색 [exempt]', status: 'pending', spec: 'ROUTE: standard\n' }] }
         }
-        return { gates: [{ id: 'g1', question: 'approval W-0001 approval 구현 승인 [task:t9]', status: 'pending' }] }
+        return { gates: [{ id: 'g1', question: 'input W-0001 analyze Q-1 문구 [ask:t9] [rec:1]', status: 'pending',
+          options: '["긴 문구","짧은 문구"]' }] }
       },
       gh: async (args) => {
         ghCalls.push(args)
@@ -228,7 +230,8 @@ test('gatherLayers reads items, inline runs, orca runs of the project, specs and
   )
   assert.deepEqual(got.awItems.map((i) => i.key), ['W-0001', 'W-0002'])
   assert.deepEqual(got.awTasks.map((t) => [t.id, t.item, t.exempt]), [['task-0001', 'W-0003', false], ['t1', 'W-0004', true]])
-  assert.deepEqual(got.awGates.map((g) => [g.kind, g.item, g.stage]), [['approval', 'W-0001', 'approval']])
+  assert.deepEqual(got.awGates.map((g) => [g.kind, g.item, g.stage, g.decisionPending]), [['input', 'W-0001', 'analyze', true]])
+  assert.equal(assembleLayers(got).pending[0].question, 'Q-1 문구')
   assert.deepEqual(orcaCalls.filter((c) => c[1] !== 'run-list').map((c) => c[3]), ['run_a', 'run_a'], '이 프로젝트의 Run 만 읽는다')
   // 잠금 파일은 분해가 끝나도 남는다. items 가 비어 있을 때만 분해 중으로 본다.
   assert.deepEqual(

@@ -1,0 +1,6 @@
+# 러너 런타임이 설치 목록에 없다.
+version = 1
+
+[runtime]
+targets = ["codex"]
+layers = { runner = "claude-code" }

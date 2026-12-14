@@ -115,7 +115,7 @@
 | `aw gates resolve <gate> <답>` | 판정 기록. 감독 게이트는 번호를 선택지 값으로 바꾼다. 이미 풀렸으면 종료 3 `already-resolved` 와 `RESOLUTION=`. 같은 qid 가 모두 풀리면 답 한 줄을 낸다 | `GATE=` `RESOLVED_AT=` `RESOLUTION=` `BUNDLE_DONE=yes\|no` `ANSWER=`, 워커 게이트면 `QID=` · 남은 `PENDING=` |
 | `aw gates move --from <run>` | 워커 없는 pending 게이트(approval · continuation · security · merge · stall · environment)를 지금 Run 으로 옮긴다. 워커 게이트는 건너뛴다. 중간에 끊겨도 다시 부르면 게이트가 둘 생기지 않는다 | `MOVED=n` `GATES=` `SKIPPED=` `TO=` |
 | `aw gates requests [--run R]` | 해당 Run 의 Orca 보드 판정 요청과 현재 게이트 상태를 읽는다 | JSON 배열 |
-| `aw gates apply-request --run R G Q` | 현재 감독이 보드에서 제출한 게이트 G 의 요청 Q 를 적용한다. 보류 선택은 게이트를 열어 둔다 | `GATE=` `CHOICE=` `APPLIED=` |
+| `aw gates apply-request --run R G Q` | 현재 감독이 보드 요청 Q를 게이트 G에 적용한다. `deferred`(보류)와 `review`(감독이 직접 읽을 답변)는 게이트를 열어 둔다 | `GATE=` `CHOICE=` `APPLIED=`. 워커 질문이면 `QID=` `BUNDLE_DONE=`과 `ANSWER=` 또는 `PENDING=`. 이미 회신했으면 `ANSWERED=yes` |
 | `aw gates acknowledge --run R G Q` | 후속 행동을 확인한 요청 Q 를 처리 기록으로 옮긴다 | `ACKNOWLEDGED=` |
 | `aw slots [--run R]` | 판단 슬롯 사용 수. 항목마다 가장 최근 러너 Task 하나만 본다. 그 Task 가 ready · dispatched 거나, blocked 인데 슬롯을 쓰는 게이트를 기다리면(기다리는 게이트가 없어도) 센다. 슬롯을 쓰는 kind 의 pending 게이트가 있는 항목도 센다. approval · continuation · security · merge · verify-skip 만 기다리는 항목은 세지 않는다. exempt 항목은 판단 게이트(decision · input · review · design)가 pending 인 동안만 센다. `WAITING` 은 가장 최근 Task 가 pending 인 항목 수 | `USED=` `LIMIT=` `FREE=` `WAITING=` `ITEMS=` `RUN=` |
 | `aw health [--json]` | Run 과 로컬 실행 상태를 대조한다. 러너 멈춤(`STALLED`), 게이트나 답 누락(`UNGATED_ASK` · `ANSWER_UNSENT`), 전달물 종료(`MERGED_OPEN` · `CLOSED_OPEN`)와 조회 실패(`CHANGE_UNCHECKED`), 후속 Task 나 게이트 누락(`FOLLOWUP_MISSING`)을 찾는다. 발견이 있어도 종료 0 | 발견 줄, 읽지 못한 전달물이 있으면 `UNCHECKED=`, 끝 줄 `HEALTH=ok\|findings <n>`. `--json` 이면 `findings` · `health` · `count` · `unchecked` |
@@ -138,6 +138,7 @@
 `aw usage <key>`는 측정한 계층의 세션 수, 호출 수, 입력 · 캐시 · 캐시 제외 입력 · 출력 토큰, 실행 시간 합계(밀리초), 재작업 사용량과 상태의 되돌림 횟수를 JSON으로 낸다. 겹치는 실행 시간도 각각 센다. 일부 값이 없으면 해당 합계는 `null`이다. 사용량 파일은 `<state_dir>/usage/<key>.json`이다. 세션 식별자는 해시로 바꾸고 프롬프트와 응답 본문은 저장하지 않는다.
 
 - 지원하는 런타임에서 역할 입력의 `STATE`로 작업을 찾는다. `ROLLBACK_INPUT` · `RERUN_SCOPE` · `PLAN_REVISION`이 있는 역할과 그 재개를 재작업으로 센다. 같은 인스턴스의 기동 결과를 다시 읽어도 더하지 않는다.
+- `headless_run --layer`와 `usage --capture`는 지정한 계층의 런타임을 쓴다. 기존 세션의 런타임이 현재 계층 설정과 다르면 `--runtime`으로 지정한다.
 - `aw runtime headless_run`에 `--key <key> --layer L3a`를 주면 집계한다. 재작업이면 `--rework`를 더한다.
 - 전용 세션은 `aw usage <key> --capture L4 [--transcript <파일>] [--since <시각> --until <시각>] [--rework]`로 집계한다. L1 · L2 · L3 · L3a · L4 · L5 중 실제 계층을 고른다. 시간대를 포함한 ISO 시각으로 구간을 지정하면 시작 직전과 종료 시점까지의 마지막 토큰 누적치 차이를 쓴다. 경계에 걸친 호출은 일부 빠질 수 있다. 같은 세션을 다시 읽으면 최신 측정으로 교체한다. 자동 집계와 중복해 넣지 않는다.
 
@@ -189,7 +190,7 @@ profile `tracker.kind` 가 어댑터를 고른다. github 은 이슈 생성 · �
 
 ### 런타임 세션 (`runtime/v1`)
 
-새 세션을 열거나 감독을 인계하는 연산이다. `scripts/awf/session.py` 는 세션 연산을 제공하는 오케스트레이터 어댑터(Orca)를 먼저 고른다. 나머지 경우에는 런타임 어댑터를 쓴다. 기본 런타임은 `runtime.targets` 의 첫 값이다. 출력은 `KEY=value` 줄이고, `WARN` 은 여러 줄일 수 있다.
+새 세션을 열거나 감독을 인계하는 연산이다. `scripts/awf/session.py` 는 세션 연산을 제공하는 오케스트레이터 어댑터(Orca)를 먼저 고른다. 나머지 경우에는 런타임 어댑터를 쓴다. 런타임은 `--runtime` → `runtime.layers.<계층>` → `runtime.targets`의 첫 값 순으로 정한다. 출력은 `KEY=value` 줄이고, `WARN` 은 여러 줄일 수 있다.
 
 | 명령 | 하는 일 | 출력 |
 | --- | --- | --- |
@@ -200,7 +201,7 @@ profile `tracker.kind` 가 어댑터를 고른다. github 은 이슈 생성 · �
 
 #### 계층별 세션 열기
 
-`--layer` 에 `design` · `plan` · `runner` · `supervisor` · `record` 중 하나를 주면, `aw` 가 합친 profile 에서 그 계층의 모델과 effort 를 읽는다. `--model` · `--effort` 인자로 각각 덮어쓸 수 있다. 이미 열린 세션에서 스킬을 부를 때는 그 세션의 모델과 effort 가 쓰인다.
+`--layer` 에 `design` · `plan` · `runner` · `supervisor` · `record` 중 하나를 주면, `aw` 가 합친 profile 에서 그 계층의 기본 런타임과 해당 런타임의 모델, effort를 읽는다. `--model` · `--effort` 인자로 각각 덮어쓸 수 있다. 이미 열린 세션에서 스킬을 부를 때는 그 세션의 모델과 effort 가 쓰인다.
 
 예를 들어 대상 프로젝트에서 계획용 세션을 따로 열 때는 `--layer plan` 을 준다. 영수증은 새 경로에 쓴다. `--dry-run` 으로 어댑터에 전달할 인자를 확인할 수 있다.
 
@@ -209,23 +210,23 @@ aw runtime launch_session --layer plan --workspace "$PWD" \
   --prompt 'plan-decompose SPEC-0001' --receipt ./plan-session.json --dry-run
 ```
 
-- Orca는 `--runtime` 으로 `runtime.targets` 에 등록한 Claude Code 또는 Codex 세션을 따로 열 수 있다. Orca에서 세션 effort 를 지정하면 모델도 함께 준다.
+- Orca 워커는 `runtime.layers.runner`를 따른다. `--runtime`으로 `runtime.targets` 에 등록한 Claude Code 또는 Codex 세션을 따로 열 수 있다. Orca에서 세션 effort 를 지정하면 모델도 함께 준다.
 - `inline` 의 세션 실행은 구현된 런타임 어댑터를 쓴다. Claude Code의 `--surface manual` 은 모델과 effort 가 포함된 명령을 돌려준다.
 
 ### 런타임 어댑터
 
-`--runtime` 을 주지 않으면 profile `runtime.targets` 의 첫 값을 쓴다. 단계 역할 호출은 현재 세션의 런타임에 맞춘다. [Claude Code](../adapters/runtime/claude-code/README.md) · [Codex](../adapters/runtime/codex/README.md).
+`aw agents gen --target .`과 단계 역할의 모델 조회 및 실행은 `--runtime` → `runtime.layers.role` → `runtime.targets`의 첫 값 순으로 고른다. 러너와 역할의 런타임이 다르면 CLI로 역할을 실행한다. 실행한 인스턴스의 재개와 사용량 조회는 `--runtime`을 생략하면 원래 런타임을 따른다. [Claude Code](../adapters/runtime/claude-code/README.md) · [Codex](../adapters/runtime/codex/README.md).
 
 | 명령 | 하는 일 | 출력 |
 | --- | --- | --- |
 | `aw agents gen --runtime claude-code --target <프로젝트> [--roles-dir D] [--scope project\|user]` | `roles/*.md` → `<프로젝트>/.claude/agents/aw-<role>.md`(모델은 profile `models`, 가드 훅과 인계 훅을 붙인다). 생성 표지가 없는 파일은 덮지 않는다. 생성된 훅은 이 명령을 돌린 실행 파일로 `aw` 를 부른다. 역할의 스킬은 프로젝트에 링크되어 있으면 이름 그대로, 플러그인으로 설치되어 있으면 `agent-workflow:<스킬>` 로 쓴다 | `ROLE_FILES=<만든 수>/<역할 수>` `GUARD=attached` `CONTEXT_HOOK=attached` `RESTART=yes\|no` `SKIPPED=` `WARN=`. 읽지 못한 역할 파일이 있으면 종료 5 |
 | `aw agents gen --runtime codex --target <프로젝트> [--roles-dir D] [--scope project\|user]` | 같은 역할 원본에서 Codex 역할 정의를 만들고 기존 훅 설정에 가드를 등록한다. 세션에서 훅을 검토하고 신뢰하면 도구 호출에 가드가 적용된다 | `ROLE_FILES=` `GUARD=` `RESTART=` `SKIPPED=` `WARN=` |
 | `aw runtime headless_run --workspace W --prompt @F [--tier T] [--model M] [--effort E] [--resume ID] [--schema F] [--out-dir D]` | 프롬프트를 돌리고 새 세션 또는 재개한 세션의 마지막 메시지를 파일로 저장한다 | `SESSION=` `OUTPUT=` `EXIT=`, 선택 `TOKENS=` `ERROR=` |
-| `aw runtime spawn_role --runtime codex --role R --instance N --input @F --workspace W [--tier T] [--model M] [--effort E]` | 설치한 역할을 새 컨텍스트로 실행한다 | `INSTANCE=` `SESSION=` `OUTPUT=`. 역할 정의가 없으면 종료 2 및 `ERROR=no-role` |
-| `aw runtime resume_role --runtime codex --instance N --message @F` | 인스턴스에 기록된 세션을 이어 간다 | `RESUMED=yes\|no` `OUTPUT=` |
-| `aw runtime model_for --tier T [--override M]` | 현재 런타임의 등급 모델을 조회한다 | `MODEL=` `EFFORT=` `MODEL_SOURCE=` |
+| `aw runtime spawn_role [--runtime RUNTIME] --role R --instance N --input @F --workspace W [--tier T] [--model M] [--effort E]` | 설치한 역할을 새 컨텍스트로 실행한다 | `INSTANCE=` `SESSION=` `OUTPUT=`. 역할 정의가 없으면 종료 2 및 `ERROR=no-role` |
+| `aw runtime resume_role [--runtime RUNTIME] --instance N --message @F` | 인스턴스에 기록된 세션을 이어 간다 | `RESUMED=yes\|no` `OUTPUT=` |
+| `aw runtime model_for --tier T [--override M]` | 단계 역할 런타임의 등급 모델을 조회한다 | `MODEL=` `EFFORT=` `MODEL_SOURCE=` |
 | `aw runtime tool_available --runtime codex --tool T` | 도구 연결을 조회한다 | `AVAILABLE=unknown` |
-| `aw context-usage [--transcript F \| --target self\|instance:<이름>\|session:<ID>] [--window N] [--threshold-pct P] [--subagent-tokens N] [--unknown-window-tokens N]` | 컨텍스트 사용률 → 인계 판정(runtime/v1 `context_usage`) | `CONTEXT_TOKENS=` `CONTEXT_WINDOW=` `WINDOW_SOURCE=known\|observed\|assumed` `CONTEXT_PCT=` `MODEL=` `HANDOFF_AT=` `HANDOFF=yes\|no`. 측정 실패면 `CONTEXT_PCT=unknown` `HANDOFF=unknown` `REASON=` 이고 종료 0 |
+| `aw context-usage [--runtime RUNTIME] [--transcript F \| --target self\|instance:<이름>\|session:<ID>] [--window N] [--threshold-pct P] [--subagent-tokens N] [--unknown-window-tokens N]` | 컨텍스트 사용률로 인계를 판정한다. `self`는 `--runtime`이나 대화 기록을 지정하지 않으면 설치 목록 순서로 현재 세션을 찾는다 | `CONTEXT_TOKENS=` `CONTEXT_WINDOW=` `WINDOW_SOURCE=known\|observed\|assumed` `CONTEXT_PCT=` `MODEL=` `HANDOFF_AT=` `HANDOFF=yes\|no`. 측정 실패면 `CONTEXT_PCT=unknown` `HANDOFF=unknown` `REASON=` 이고 종료 0 |
 | `aw hook guard [--runtime RUNTIME] [--role R]` | 도구 호출 전 훅 입력(JSON, stdin)을 받아 런타임의 가드 판정을 돌려준다 | 허용은 출력 없음, 거부는 런타임 거부 JSON 한 줄. 둘 다 종료 0 |
 | `aw hook context [--role R \| --scope supervise\|runner]` | Claude Code 의 도구 호출 뒤 · 프롬프트 제출 훅 입력(JSON, stdin)으로 컨텍스트를 재고, 인계 기준을 넘으면 인계 지시를 문맥에 넣는다. 대상은 역할 서브에이전트와 감독 · 러너 세션뿐이고, `limits.handoff_check_every` 호출마다 재며 넘은 뒤에는 `limits.handoff_remind_every` 호출 뒤 다시 알리고 알릴 때마다 간격을 두 배로 늘린다([어댑터 인계 훅](../adapters/runtime/claude-code/README.md#인계-훅)) | 넘음: 런타임 추가 문맥 JSON 한 줄 · 그 밖: 출력 없음. 실패해도 종료 0 |
 | `aw hook statusline` | 상태 줄 입력(JSON, stdin)으로 창 크기 · 사용 한도 캐시를 고치고 상태 줄 한 줄을 낸다(`WINDOW_SOURCE=known` 의 출처) | 한 줄 |

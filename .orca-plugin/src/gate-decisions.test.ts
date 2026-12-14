@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isAllowed } from './cli'
+import { gateChoices } from './gate-choices'
 import { submitGateDecision } from './gate-decisions'
 import type { Exec } from './model'
 import type { Target } from './target'
@@ -73,6 +74,57 @@ test('keeps YES available to gates if waking the supervisor fails', async () => 
     assert.deepEqual(await submitGateDecision(failed, target, { run, gate, answer: 'yes' }), { status: 'queued' })
     const receipt = JSON.parse(await readFile(join(dir, 'board-decisions', run, `${gate}.json`), 'utf8'))
     assert.equal(receipt.choice, 'approve')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('OTHERS stores the direct answer separately from NO and never sends the text in the notice', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'aw-board-decisions-'))
+  try {
+    const sent: string[][] = []
+    const { exec, target } = fixture(dir, sent)
+    const other = { run, gate, answer: 'others' as const }
+    for (const reason of [undefined, '  ', 'x'.repeat(501), 'x\0']) {
+      await assert.rejects(submitGateDecision(exec, target, { ...other, reason }), /답변/)
+    }
+    const reason = '  전달 전에 문구를 보여 주세요.  '
+    await assert.rejects(submitGateDecision(exec, target, { ...other, reason, options: ['a', 'b'] }), /바뀌었어요/)
+    assert.deepEqual(await submitGateDecision(exec, target, { ...other, reason }), { status: 'notified' })
+    const path = join(dir, 'board-decisions', run, `${gate}.json`)
+    const receipt = JSON.parse(await readFile(path, 'utf8'))
+    assert.equal(receipt.choice, 'others')
+    assert.equal(receipt.reason, reason.trim())
+    assert.deepEqual(receipt.options, ['approve', 'revise-plan', 'hold'])
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0].some((arg) => arg.includes(reason.trim())), false)
+    assert.deepEqual(await submitGateDecision(exec, target, { ...other, reason: '새 답변' }), { status: 'already-queued' })
+    assert.equal(JSON.parse(await readFile(path, 'utf8')).reason, reason.trim())
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('worker questions offer only OTHERS and reject unsupported actions or unknown gate kinds', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'aw-board-decisions-'))
+  try {
+    const options = ['짧은 안내', '상세 안내']
+    const { exec, target } = fixture(dir, [])
+    let kind = 'unknown'
+    const ask: Exec = async (args) => args[1] === 'gate-list'
+      ? { gates: [{ id: gate, run_id: run, status: 'pending', question: `${kind} W-1 analyze Q-1 문구`, options }] }
+      : exec(args)
+    const input = { run, gate, answer: 'others' as const, reason: '목록 아래에 한 줄만 표시', options }
+    await assert.rejects(submitGateDecision(ask, target, input), /선택지/)
+    for (kind of ['decision', 'review', 'design', 'input']) {
+      assert.deepEqual(gateChoices(kind, options), { binary: null, worker: true })
+      await assert.rejects(submitGateDecision(ask, target, { ...input, answer: 'yes' }), /선택지/)
+    }
+    assert.equal(gateChoices('input', []), null)
+    assert.deepEqual(await submitGateDecision(ask, target, input), { status: 'notified' })
+    const receipt = JSON.parse(await readFile(join(dir, 'board-decisions', run, `${gate}.json`), 'utf8'))
+    assert.equal(receipt.kind, 'input')
+    assert.equal(receipt.choice, 'others')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

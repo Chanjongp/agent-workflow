@@ -27,7 +27,7 @@ def run_gen(args) -> int:
     target = Path(args.target).expanduser().resolve() if args.target else None
     try:
         prof = _runtime.load_profile_optional(args, start=target)
-        rt = _runtime.runtime_module(args, prof)
+        rt = _runtime.runtime_module(args, prof, layer="role")
         if not hasattr(rt, "gen_agents"):
             return fail(f"{rt.NAME} 어댑터는 역할 정의 생성을 구현하지 않았다")
         result = rt.gen_agents(Path(args.roles_dir), target, prof, scope=args.scope)
