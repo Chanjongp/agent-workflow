@@ -30,6 +30,7 @@
 | [0027](0027-board-model-settings.md) | Orca 보드에서 계층별 모델과 effort 를 고른다 | 적용 |
 | [0028](0028-change-review.md) | 전달물을 만든 뒤 Claude 가 리뷰하고 코멘트를 단다 | 적용 |
 | [0031](0031-workflow-handoffs.md) | 실행 결과와 감독 판정을 함께 조회한다 | 적용 |
+| [0032](0032-github-issue-creation.md) | GitHub 이슈를 만들고 중단 뒤에 생성 기록을 확인한다 | 적용 |
 
 0012 는 비어 있는 번호다.
 

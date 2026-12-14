@@ -1,6 +1,6 @@
 # github 트래커 어댑터 — tracker/v1 대응표
 
-- 상태: 기존 이슈와 PR 출고를 지원한다([ADR 0031](../../../docs/adr/0031-workflow-handoffs.md))
+- 상태: 이슈 생성 · 갱신([ADR 0032](../../../docs/adr/0032-github-issue-creation.md))과 PR 출고를 지원한다([ADR 0031](../../../docs/adr/0031-workflow-handoffs.md))
 - 구현 위치: `adapter.py`(연산, `GithubTracker`), 공통 부분 `scripts/awf/tracker_base.py`, CLI `scripts/awf/cli/tracker.py`, 테스트 `tests/test_github_tracker.py`(가짜 gh `tests/fake_gh.py`, `tests/test_tracker_github.py` 가 discover 로 불러 돌린다)
 - 계약: [tracker/v1](../../../contracts/tracker/v1/README.md). 본문 수정 규칙과 허용표: [guard-policy/v1](../../../contracts/guard-policy/v1/README.md)
 - 확인한 판: gh 2.102.0. 이 문서의 플래그와 JSON 필드는 `gh <명령> --help` 로 확인했다
@@ -40,14 +40,14 @@ github 이슈는 frontmatter 가 없다. 같은 필드를 이슈의 구조화 �
 | `labels` | 라벨 |
 | `spec_ref` · `step` · `route` | 라벨 `spec:<SPEC-NNNN>` · `step:<S<n>>` · `route:<경로>` |
 
-- 저장소에 없는 라벨을 붙이면 `gh issue create --label` 이 실패한다. 래퍼는 `gh label list` 로 먼저 보고, 없는 라벨은 빼고 `WARN` 으로 알린다. 라벨을 새로 만드는 것은 저장소 전체에 보이는 변경이라 사람이 정한다.
+- 저장소에 없는 라벨을 붙이면 `gh issue create --label` 이 실패한다. 래퍼는 저장소 라벨을 모든 페이지에서 읽고 없는 라벨과 쉼표를 포함한 라벨은 빼고 `WARN` 으로 알린다. 라벨을 새로 만드는 것은 저장소 전체에 보이는 변경이라 사람이 정한다.
 
 ## 연산 대응표
 
 | tracker/v1 연산 | gh 명령 | 메모 |
 | --- | --- | --- |
-| `create_item` | 미지원 | 기존 이슈를 지정한다 |
-| `get_item` | `gh api repos/<r>/issues/<n>` | 위 필드 대응으로 항목 레코드를 만든다. `kind` 는 `type.name` 소문자, `parent` 는 `parent_issue_url` 꼬리. `depends_on` 은 채우지 않는다 |
+| `create_item` | `gh issue create --repo <r> --title <t> --body-file <f>` | 유형 · 라벨 · 상위 · 선행 · 첨부를 함께 지정한다. 출력 주소에서 번호를 읽는다 |
+| `get_item` | `gh api repos/<r>/issues/<n>` | 위 필드 대응으로 항목 레코드를 만든다. `kind` 는 `type.name` 소문자, `parent` 는 `parent_issue_url` 꼬리. 선행 이슈가 있으면 `dependencies/blocked_by`에서 `depends_on`을 읽는다 |
 | `pull_body`(item) | `gh api repos/<r>/issues/<n>` 의 `body` | 원본 사본 `<work_dir>/pulled/item-<n>.md`. `gh issue view --json body` 를 `--jq` 로 받으면 끝에 줄바꿈이 붙어 해시가 달라진다 |
 | `pull_body`(change) | `gh api repos/<r>/issues/<n>` | `<work_dir>/pulled/change-<n>.md` |
 | `pull_body`(record) | `gh api repos/<r>/issues/comments/<id>` 의 `body` · `updated_at` | `<work_dir>/pulled/record-<id>.md` |
@@ -121,10 +121,21 @@ github 이슈는 frontmatter 가 없다. 같은 필드를 이슈의 구조화 �
 7. **머리 SHA 조건**: 자동 머지는 `--match-head-commit` 없이 하지 않는다. 확인한 뒤 누가 push 했으면 다른 코드가 머지된다.
 8. **조건부 쓰기 없음**: github 이슈 편집에는 조건부 쓰기(ETag)가 없다. 래퍼는 쓰기 직전에 원격을 받아 비교하지만, 비교와 `gh issue edit` 사이의 짧은 구간에 사람이 고친 본문은 덮일 수 있다. 또 쓴 직후 다시 받은 본문을 원본 사본으로 삼으므로, 쓰기와 다시 받기 사이에 사람이 표식 블록 안을 고치면 다음 push 가 그 수정을 충돌 없이 덮는다. 블록 밖 수정은 본문 가드가 `4` 로 막는다.
 
+## 이슈 생성과 재개
+
+1. `aw tracker create`는 역할 · 상태 · 쓰기 기록 · 작업 항목 형식을 검사한다. `aw decompose`도 같은 어댑터를 쓴다. `--dry-run`은 게시하지 않는다.
+2. 활성 이슈 유형 중 `kind`와 이름이 같은 유형이 있으면 `--type`을 쓴다. 없거나 조회할 수 없으면 기존 `kind:<값>` 라벨을 찾는다. 새 라벨을 만들지 않는다. `WARN`에 나온 라벨은 원격 필드에 남지 않는다.
+3. 상위 이슈와 선행 이슈가 같은 저장소의 이슈인지 확인한다. 생성할 때 `--parent`와 `--blocked-by`로 연결하고 생성 후 원격 관계를 다시 읽는다.
+4. `<state_dir>/tracker/journal/github/<key>/`에 요청 해시를 먼저 쓴다. 분석은 `analyze.json`, 명세 분해는 `<명세 ID>-parent.json`과 `<명세 ID>-<단계>.json`을 쓴다. 주소를 받으면 번호를 저장하고 쓰기 기록에 추가한다. 같은 상태 폴더를 쓰는 실행끼리 키 잠금을 공유한다.
+5. `ITEM`이 있으면 기존 이슈를 먼저 확인한다. 관계 확인이 실패하면 관계를 바로잡고 같은 명세로 분해를 재개한다. 해시가 달라졌으면 기존 이슈와 입력을 대조한다. `5 attach-partial`이면 누락한 첨부만 댓글로 보충한다. `MISSING=unknown`이면 원격 본문을 보고 빠진 파일을 확인한다.
+6. `1 create-unknown`이면 자동 재시도를 막는다. 저장소에서 제목 · 본문 · 생성 시각을 대조한다. 생성됐다면 기존 번호로 분석을 잇거나 `aw spec link`로 연결한다. 미생성을 확인한 경우에만 실행을 멈춘 상태에서 해당 요청의 번호 없는 JSON 파일을 별도로 보관하고 원래 키로 다시 시도한다.
+
 ## 구현 범위
+
+- 분석 요청과 명세 단계에서 이슈를 만든다. 이슈 번호를 `ITEM`, 웹 주소를 `LOCATION`으로 돌려준다.
 
 - 기존 이슈에 분석 기록 · 결정 · AC를 반영하고 `status`로 상태를 바꾼다. 진행 중 표시는 `tracker.in_progress_label`의 기존 라벨만 쓴다. 상태와 쓰기 기록에서 해당 키의 이슈인지 확인한다.
 - `change-create`로 PR을 만들고 `link`로 연결한다. 작업 키와 브랜치, 로컬과 원격 HEAD를 확인한다. 자동 push를 하지 않는다. 생성 결과를 잃으면 원격 PR부터 확인한다.
 - `pull` · `push`로 PR 본문의 리뷰 블록을 수정하고 `comment`로 리뷰 결과를 게시한다. `records`는 PR 대화 댓글까지 읽는다. PR 쓰기는 `change_ref` 또는 생성 기록으로 소유를 확인한다.
 - `change-status` · `changed-files`는 원격을 읽는다. `health`는 읽지 못한 전달물을 `CHANGE_UNCHECKED`로 알린다.
-- 새 이슈 생성, 전체 목록, 머지는 지원하지 않는다.
+- 전체 목록과 머지는 지원하지 않는다.

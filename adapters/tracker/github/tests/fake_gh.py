@@ -75,10 +75,14 @@ def issue_url(n: str) -> str:
 
 
 def api(st: dict, argv: list[str]) -> int:
-    path = argv[-1]
+    path = argv[-1].split("?")[0]
     method = opt(argv, "-X") or "GET"
     fields = dict(item.split("=", 1) for item in opts(argv, "-f") + opts(argv, "-F"))
     if path == "graphql":
+        if "issueTypes" in fields["query"]:
+            types = [{"name": name, "isEnabled": True} for name in st.get("types", [])]
+            print(json.dumps({"data": {"repository": {"issueTypes": {"nodes": types}}}}))
+            return 0
         if fields["number"] != "43":
             return fail("not available")
         pr = {"state": "OPEN", "isDraft": False, "mergeStateStatus": "CLEAN", "headRefOid": "a",
@@ -92,6 +96,10 @@ def api(st: dict, argv: list[str]) -> int:
     parts = path[len(REPO_PREFIX):].split("/") if path.startswith(REPO_PREFIX) else []
     # parts: owner, repo, "issues", ...
     rest = parts[2:]
+    if rest == ["labels"]:
+        rows = [{"name": name} for name in st.get("labels", [])]
+        print(json.dumps([rows[:2], rows[2:]] if "--slurp" in argv else rows))
+        return 0
     if rest[:1] == ["labels"]:
         print("{}")
         return 0
@@ -124,6 +132,9 @@ def api(st: dict, argv: list[str]) -> int:
         i = st["issues"].get(rest[1])
         if i is None:
             return fail("gh: Not Found (HTTP 404)")
+        if rest[2:] == ["dependencies", "blocked_by"]:
+            print(json.dumps([[st["issues"][dep] for dep in i["deps"]]]))
+            return 0
         if rest[2:3] == ["labels"]:
             if method == "POST":
                 i["labels"].append({"name": fields["labels[]"]})
@@ -155,12 +166,30 @@ def comment_out(c: dict) -> dict:
 
 def issue_cmd(st: dict, argv: list[str]) -> int:
     sub, n = argv[1], argv[2]
-    i = st["issues"].get(n)
-    if i is None:
-        return fail(f"GraphQL: Could not resolve to an issue or pull request with the number of {n}.")
     body_file = opt(argv, "--body-file")
     body = Path(body_file).read_text(encoding="utf-8") if body_file else ""
     specs = opts(argv, "--attach")
+    if sub == "create":
+        labels = opts(argv, "--label")
+        if opt(argv, "--repo") != "o/r" or set(labels) - set(st.get("labels", [])):
+            return fail("잘못된 저장소 또는 라벨")
+        n = str(max(map(int, st["issues"])) + 1)
+        parent = opt(argv, "--parent")
+        deps = opt(argv, "--blocked-by")
+        st["issues"][n] = {
+            "number": int(n), "title": opt(argv, "--title"), "state": "open", "html_url": issue_url(n),
+            "type": {"name": opt(argv, "--type")},
+            "labels": [{"name": name} for name in labels], "body": attach(st, body, specs),
+            "parent_issue_url": issue_url(parent) if parent else None, "deps": deps.split(",") if deps else [],
+            "issue_dependencies_summary": {"blocked_by": len(deps.split(",")) if deps else 0},
+        }
+        if st.get("lost_response"):
+            return fail("connection closed")
+        print(st.get("create_url", issue_url(n)))
+        return partial_code()
+    i = st["issues"].get(n)
+    if i is None:
+        return fail(f"GraphQL: Could not resolve to an issue or pull request with the number of {n}.")
     if sub == "edit":
         i["body"] = attach(st, body, specs)
         print(issue_url(n))

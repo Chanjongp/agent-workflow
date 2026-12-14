@@ -1,4 +1,4 @@
-"""github 트래커 어댑터(tracker/v1 1단계) 테스트. 가짜 gh(fake_gh.py)를 AW_GH 로 가리킨다.
+"""github 트래커 어댑터(tracker/v1) 테스트. 가짜 gh(fake_gh.py)를 AW_GH 로 가리킨다.
 
 모든 파일은 임시 폴더 안에 쓴다. 실제 gh · github 은 부르지 않는다.
 """
@@ -58,6 +58,10 @@ class GithubTrackerTestBase(unittest.TestCase):
         self.t = open_tracker(self.prof)
         self.set_state("42", item_id="42")
 
+    def aw(self, *args):
+        return subprocess.run([*AW, "tracker", *args], capture_output=True, text=True, cwd=self.tmp.name,
+                              env=dict(os.environ))
+
     def tearDown(self):
         self.env.stop()
         self.tmp.cleanup()
@@ -99,6 +103,168 @@ class GithubTrackerTestBase(unittest.TestCase):
             fn(*a, **kw)
         self.assertEqual((cm.exception.code, cm.exception.error), (code, error), cm.exception.reason)
         return cm.exception
+
+
+class CreateTest(GithubTrackerTestBase):
+    def create(self, **kw):
+        args = dict(key="new-todo", role="analyze", kind="task", title="완료 버튼 문구", body=BODY)
+        return self.t.create_item(**{**args, **kw})
+
+    def writes(self):
+        return [c for c in self.fake().get("calls", []) if c[:2] == ["issue", "create"]]
+
+    def test_labels_relations_and_ownership(self):
+        self.write_fake({**self.fake(), "labels": ["ui", "kind:task", "spec:SPEC-0001", "step:S2", "route:standard"]})
+        out = self.create(labels=["ui", "unknown"], parent="#42", depends_on=["42"],
+                          spec_ref="SPEC-0001", step="S2", route="standard")
+        self.assertEqual(out["ITEM"], "44")
+        self.assertEqual(out["LOCATION"], "https://github.com/o/r/issues/44")
+        self.assertEqual(out["WARN"], "생략한 라벨 unknown")
+        item = self.t.get_item("44")
+        self.assertEqual(item["body"], BODY)
+        self.assertEqual((item["parent"], item["depends_on"]), ("42", ["42"]))
+        self.assertEqual((item["kind"], item["spec_ref"], item["step"], item["route"]),
+                         ("task", "SPEC-0001", "S2", "standard"))
+        self.assertEqual(self.journal("new-todo")[0]["location"], out["LOCATION"])
+        self.assertTrackerError(4, "item-exists", self.create)
+        self.assertEqual(len(self.writes()), 1)
+        self.assertNotIn(BODY, self.writes()[0])
+        self.t.set_decision(key="new-todo", role="analyze", item="44", qid="D-1", answer="1", source="사용자")
+
+    def test_native_type_and_retry_after_verification_failure(self):
+        self.write_fake({**self.fake(), "types": ["Task"]})
+        with mock.patch.object(self.t, "_issue", side_effect=TrackerError(1, "source", "조회 실패")):
+            exc = self.assertTrackerError(1, "source", self.create)
+        self.assertEqual(exc.extra["ITEM"], "44")
+        self.assertEqual(self.t.get_item("44")["kind"], "task")
+        self.assertIn("--type", self.writes()[0])
+        exc = self.assertTrackerError(4, "item-exists", self.create)
+        self.assertEqual(exc.extra["ITEM"], "44")
+        self.assertEqual(len(self.writes()), 1)
+
+    def test_planner_rechecks_dependencies_without_reposting(self):
+        args = {"role": "planner", "key": "SPEC-0001", "spec_ref": "SPEC-0001", "step": "S2", "depends_on": ["42"]}
+        with mock.patch.object(self.t, "_blockers", return_value=[]):
+            exc = self.assertTrackerError(3, "conflict", self.create, **args)
+        self.assertEqual(exc.extra["ITEM"], "44")
+        self.assertTrackerError(3, "conflict", self.create, title="다른 작업", **args)
+        self.assertEqual(self.create(**args)["ITEM"], "44")
+        self.assertEqual(len(self.writes()), 1)
+
+    def test_refuse_before_remote_call(self):
+        self.assertTrackerError(4, "item-exists", self.create, key="42")
+        self.assertTrackerError(4, "not-allowed", self.create, role="verify")
+        self.assertTrackerError(2, "invalid-item", self.create, body="x")
+        self.assertTrackerError(2, "invalid-item", self.create, step="S1")
+        self.assertTrackerError(2, "bad-id", self.create, parent="W-0001")
+        self.assertTrackerError(2, "usage", self.create, key="../bad")
+        self.assertFalse(self.fake().get("calls"))
+        self.assertTrackerError(1, "unsupported", self.create, depends_on=["43"])
+        self.assertFalse(self.writes())
+
+    def test_partial_attachment_preserves_issue_and_remote_body(self):
+        self.set_state("new-todo")
+        root = Path(self.tmp.name)
+        (root / "ok.png").write_bytes(b"test")
+        exc = self.assertTrackerError(5, "attach-partial", self.create, base_dir=str(root),
+                                      body=BODY + "\n![A](./ok.png)\n![B](./bad.png)\n",
+                                      attachments=["ok.png#A", "bad.png#B"])
+        self.assertEqual((exc.extra["ITEM"], exc.extra["MISSING"]), ("44", ["bad.png"]))
+        self.assertEqual(self.journal("new-todo")[0]["id"], "44")
+        self.assertIn("user-attachments", self.remote_body("44"))
+        self.assertEqual((self.work / "new-todo/pulled/item-44.md").read_text(), self.remote_body("44"))
+        self.assertTrackerError(4, "item-exists", self.create)
+        self.assertEqual(len(self.writes()), 1)
+
+    def test_unknown_result_blocks_retry_even_with_changed_title(self):
+        self.write_fake({**self.fake(), "lost_response": True})
+        self.assertTrackerError(1, "create-unknown", self.create)
+        self.assertTrackerError(1, "create-unknown", self.create, title="수정")
+        self.assertEqual(len(self.writes()), 1)
+        self.assertFalse(self.journal("new-todo"))
+
+    def test_foreign_url_is_not_accepted(self):
+        self.write_fake({**self.fake(), "create_url": "https://github.com/other/repo/issues/42"})
+        self.assertTrackerError(1, "create-unknown", self.create)
+        self.assertFalse(self.journal("new-todo"))
+
+    def test_concurrent_create(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def attempt(_):
+            try:
+                return self.create()["ITEM"]
+            except TrackerError as exc:
+                return exc.error
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertCountEqual(pool.map(attempt, range(2)), ["44", "item-exists"])
+        self.assertEqual(len(self.writes()), 1)
+
+    def test_create_cli_through_plan_and_approval(self):
+        from awf import runner, state
+        from test_runner import report
+
+        key = "new-todo"
+        state.init(self.prof, key, "standard")
+        draft = Path(self.tmp.name) / "draft.md"
+        draft.write_text(BODY, encoding="utf-8")
+        r = self.aw("create", "--key", key, "--kind", "task", "--title", "버튼", "--body", str(draft))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        output = dict(line.split("=", 1) for line in r.stdout.splitlines())
+        n = output["ITEM"]
+        check = draft.with_name("item-check.md")
+        pulled = self.aw("pull", n, "--key", key, "--out", str(check))
+        self.assertEqual(pulled.returncode, 0, pulled.stdout + pulled.stderr)
+        self.assertEqual(check.read_text(), BODY)
+        plan_file = draft.with_name("plan.md")
+        plan_file.write_text(PLAN, encoding="utf-8")
+        posted = self.aw("comment", n, str(plan_file), "--key", key, "--role", "analyze")
+        self.assertEqual(posted.returncode, 0, posted.stdout + posted.stderr)
+        plan = dict(line.split("=", 1) for line in posted.stdout.splitlines())
+        text = report("done", "analyze", artifacts=f"item={n} · plan={plan_file} · plan_record={plan['LOCATION']}",
+                      writes=f"{n} · body · {output['LOCATION']}", next_input="approval")
+        result = runner.apply_report(self.prof, key, text)
+        self.assertEqual(result["next"], "approval", result)
+        saved = state.read(self.prof, key)
+        self.assertEqual((saved["status"], saved["item_id"], saved["plan_ref"]), ("waiting", "44", plan["LOCATION"]))
+        self.assertEqual(self.fake()["comments"][plan["RECORD"]]["issue"], n)
+
+    def test_decompose_wait_resume_and_link(self):
+        from awf import decompose, specstore
+        from test_decompose import SPEC_3
+
+        path = Path(self.tmp.name) / "spec.md"
+        path.write_text(SPEC_3.replace("SPEC-0000", "SPEC-0001"), encoding="utf-8")
+
+        def run(**kw):
+            return decompose.decompose(self.prof, str(path), **kw)
+
+        self.assertEqual(run(dry_run=True)["decompose"], "dry-run")
+        self.assertFalse(self.fake().get("calls"))
+        with mock.patch.object(specstore, "link", side_effect=OSError("중단")):
+            with self.assertRaises(OSError):
+                run()
+        self.assertEqual(len(self.writes()), 1)
+        out = run(ready_only=True)
+        self.assertEqual((out["parent"], out["created"], out["waiting"]), ("44", ["S1:45"], ["S2", "S3"]))
+        self.assertTrue(out["warnings"])
+        self.assertEqual(run(ready_only=True)["reason"], "waiting")
+        with mock.patch.object(GithubTracker, "get_item", side_effect=TrackerError(1, "source", "조회 실패")):
+            self.assertTrackerError(1, "source", run, ready_only=True)
+        self.assertEqual(len(self.writes()), 2)
+        st = self.fake()
+        st["issues"]["45"]["state"] = "closed"
+        self.write_fake(st)
+        self.assertEqual(run(ready_only=True)["created"], ["S2:46"])
+        self.assertEqual(run()["created"], ["S3:47"])
+        self.assertEqual(run()["reason"], "all-linked")
+        self.assertEqual(len(self.writes()), 4)
+        self.assertEqual(len(self.journal("SPEC-0001")), 4)
+        self.assertEqual([s["item"] for s in specstore.steps(path.read_text())], ["45", "46", "47"])
+        self.assertEqual(self.t.get_item("47")["depends_on"], ["46"])
+        self.assertEqual(self.t.get_item("46")["parent"], "44")
+        self.assertFalse((self.state_dir / "tracker/items").exists())
 
 
 class ReadTest(GithubTrackerTestBase):
@@ -315,10 +481,6 @@ class RecordTest(GithubTrackerTestBase):
 
 
 class CliTest(GithubTrackerTestBase):
-    def aw(self, *args):
-        return subprocess.run([*AW, "tracker", *args], capture_output=True, text=True, cwd=self.tmp.name,
-                              env=dict(os.environ))
-
     def test_pull_push_decide_comment(self):
         edit = Path(self.tmp.name) / "edit.md"
         r = self.aw("pull", "42", "--out", str(edit))

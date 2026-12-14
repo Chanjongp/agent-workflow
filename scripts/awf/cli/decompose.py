@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .. import decompose as decompose_mod
+from ..tracker_base import TrackerError
 from ._util import emit, emit_json, guarded, load_profile
 
 
@@ -17,7 +18,13 @@ def register(sub) -> None:
 
 def run(args) -> int:
     prof = load_profile(args)
-    out = decompose_mod.decompose(prof, args.spec, dry_run=args.dry_run, ready_only=args.ready_only)
+    try:
+        out = decompose_mod.decompose(prof, args.spec, dry_run=args.dry_run, ready_only=args.ready_only)
+    except TrackerError as exc:
+        emit(error=exc.error, reason=exc.reason, **exc.extra)
+        return exc.code
+    for warning in out.get("warnings", []):
+        emit(warn=warning)
     items = out.get("items") or []
     if args.dry_run and args.json:
         emit_json([{"meta": decompose_mod.public_meta(m), "step": m.get("_step"), "role": m["_role"], "body": b}

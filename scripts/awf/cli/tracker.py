@@ -41,7 +41,7 @@ def register(sub) -> None:
     p = sub.add_parser("tracker", help="트래커 쓰기 래퍼(tracker/v1)")
     ops = p.add_subparsers(dest="op", required=True)
 
-    o = ops.add_parser("create", help="작업 항목 생성(work-item/v1 검사) → ITEM=W-NNNN")
+    o = ops.add_parser("create", help="작업 항목 생성(work-item/v1 검사) → ITEM, LOCATION")
     o.add_argument("--kind", required=True)
     o.add_argument("--title", required=True)
     o.add_argument("--body", required=True, help="본문 파일(frontmatter 없이). - 는 표준 입력")

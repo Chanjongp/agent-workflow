@@ -11,7 +11,8 @@ import json
 import re
 from pathlib import Path
 
-from . import bodyguard, fsutil, guard, style
+from . import bodyguard, frontmatter, fsutil, guard, style
+from .contracts import work_item
 from .markdown import normalize_title, split_row
 
 D_ID_RE = re.compile(r"^D-[0-9]+$")
@@ -201,6 +202,21 @@ class TrackerBase:
             raise TrackerError(4, "not-allowed", reason)
         if op == "merge" and role == "supervisor" and not (self.prof.get("auto_merge") or {}).get("enabled"):
             raise TrackerError(4, "not-allowed", "감독의 merge 는 auto_merge.enabled 일 때만 된다")
+
+    def _prepare_item(self, key: str, role: str, kind: str, title: str, body: str, **fields) -> dict:
+        """두 트래커가 게시 전에 같은 권한과 work-item/v1 형식을 검사한다."""
+        self._need(key, role)
+        self._role_may("create_item", role)
+        if role == "analyze" and guard.tracker_limit("create_item", self.prof) == "once":
+            existing = self.state(key).get("item_id") or next(iter(self._journal_has(key, "create_item")), None)
+            if existing:
+                raise TrackerError(4, "item-exists", f"키 {key} 에 이미 작업 항목이 있다", ITEM=existing)
+        meta: dict = {"kind": kind, "title": title, "status": "open"}
+        meta.update({k: v for k, v in fields.items() if v not in (None, "", [])})
+        errors = work_item.validate(frontmatter.dump({"id": "W-0000", **meta}, body))
+        if errors:
+            raise TrackerError(2, "invalid-item", "work-item/v1 위반", errors=errors)
+        return meta
 
     def _own_item(self, key: str, rid: str) -> None:
         st = self.state(key)

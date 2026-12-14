@@ -11,6 +11,7 @@
 
 ## 다음 워크플로 릴리스
 
+- GitHub 트래커에서 `aw tracker create`와 `aw decompose`로 이슈를 만든다. 명세 단계의 상위 · 선행 관계를 연결하고 중단 뒤에는 생성 기록을 확인한다([ADR 0032](docs/adr/0032-github-issue-creation.md)).
 - [ADR 0031](docs/adr/0031-workflow-handoffs.md)에 따라 실행 완료 보고에 리뷰 결과를 더했다. 작업 공간의 역할 정의를 먼저 찾고, 완료 보고를 기동한 워커와 연결한다.
 - `aw status`와 `aw gates history`로 러너 상태와 감독 판정, 자동 · 위임 판정을 함께 본다. 기존 상태와 완료 보고는 그대로 읽는다.
 - GitHub 트래커에서 PR 생성, 리뷰 게시, CI와 파일 조회, 이슈 상태 변경을 지원한다. `aw health`는 읽지 못한 전달물을 발견으로 알린다.

@@ -19,6 +19,7 @@ from . import frontmatter, fsutil, specstore, style
 from .contracts import spec as spec_contract
 from .contracts import work_item
 from .contracts._common import keyed_table
+from .tracker_base import TrackerError, open_tracker
 
 DONE = {"done", "closed"}
 COLUMNS = style.load(style.DEFAULT_PACK)["columns"]
@@ -239,27 +240,28 @@ def save_items(items: list[tuple[dict, str]], *, create: Callable[[dict, str], s
     return {"parent": parent_id, "created": created}
 
 
-def _tracker_create(prof: dict, key: str) -> Callable[[dict, str], str]:
-    from .tracker_local import LocalTracker  # local 트래커만 구현돼 있다
-
-    tracker = LocalTracker(prof)
+def _tracker_create(prof: dict, key: str, warnings: list[str]) -> Callable[[dict, str], str]:
+    tracker = open_tracker(prof)
 
     def create(meta: dict, body: str) -> str:
-        return tracker.create_item(key=key, role="planner", body=body, **meta)["ITEM"]
+        out = tracker.create_item(key=key, role="planner", body=body, **meta)
+        if out.get("WARN"):
+            warnings.append(f"{out['ITEM']} {out['WARN']}")
+        return out["ITEM"]
 
     return create
 
 
 def _item_status(prof: dict) -> Callable[[str], str | None]:
-    from .tracker_local import LocalTracker
-
-    tracker = LocalTracker(prof)
+    tracker = open_tracker(prof)
 
     def status(rid: str) -> str | None:
         try:
             return str(tracker.get_item(rid).get("status"))
-        except Exception:  # 트래커 오류(없는 항목 등)는 열림으로 본다
-            return None
+        except TrackerError as exc:
+            if exc.error == "not-found" and tracker.kind == "local":
+                return None
+            raise
 
     return status
 
@@ -303,12 +305,12 @@ def decompose(prof: dict, spec_ref: str, *, dry_run: bool = False, ready_only: b
         return {**result, "decompose": "dry-run"}
     lock = Path(prof["paths"]["state_dir"]) / "locks" / f"decompose-{sid}"
     with fsutil.file_lock(lock):
-        # 잠금을 잡는 사이 다른 실행이 분해했을 수 있다. 명세를 다시 읽고 남은 단계만 만든다.
-        text = path.read_text(encoding="utf-8")
-        fresh = {s["id"]: s["item"] for s in specstore.steps(text) if s["item"]}
-        items = build_items(text, list(prof["tracker"]["hierarchy"]), only_steps=only)
-        saved = save_items(items, create=create or _tracker_create(prof, sid),
-                           link=lambda **kw: specstore.link(path, **kw), step_items=dict(fresh))
-    return {**result, "items": items, "decompose": "done", "parent": saved["parent"] or base["parent"],
+        # 선행 상태와 게시할 내용을 확인한 명세만 쓴다. 다른 실행이 먼저 연결하면 다시 계산해야 한다.
+        if path.read_text(encoding="utf-8") != text:
+            raise DecomposeError("분해를 기다리는 동안 명세가 바뀌었다. 다시 분해한다", 3)
+        warnings: list[str] = []
+        saved = save_items(items, create=create or _tracker_create(prof, sid, warnings),
+                           link=lambda **kw: specstore.link(path, **kw), step_items=dict(step_items))
+    return {**result, "items": items, "warnings": warnings, "decompose": "done", "parent": saved["parent"] or base["parent"],
             "created": [f"{k}:{v}" for k, v in saved["created"] if k != "parent"],
             "next": "만든 작업 항목마다 감독에 넘긴다(선행이 닫힌 것부터)"}

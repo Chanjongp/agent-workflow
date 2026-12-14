@@ -72,7 +72,7 @@
 | --- | --- | --- |
 | 오케스트레이터 | `inline` — 같은 세션이 감독 · 러너, 역할은 서브에이전트. `orca` — 러너를 따로 워커 세션으로 띄운다([ADR 0013](docs/adr/0013-orca-orchestrator.md)) | — |
 | 런타임 | `claude-code` · `codex` — 역할 정의 생성, 역할 실행 · 재개, 컨텍스트 측정, 쓰기 가드 훅 | — |
-| 트래커 | `local` — 작업 항목 · 기록 · 전달물을 마크다운 파일과 로컬 Git으로 관리. `github` — 기존 이슈의 본문과 상태, PR 생성 · 리뷰 기록 · CI 조회를 지원 | [GitHub 지원 범위](adapters/tracker/github/README.md#구현-범위) |
+| 트래커 | `local` — 작업 항목 · 기록 · 전달물을 마크다운 파일과 로컬 Git으로 관리. `github` — 이슈 생성과 본문 · 상태 갱신, PR 생성 · 리뷰 기록 · CI 조회를 지원 | [GitHub 지원 범위](adapters/tracker/github/README.md#구현-범위) |
 | 설계 원본 | `egm` · `markdown-prd` 변환기 | — |
 
 UI 디자인 경로(시안 여러 개 → 채택 → 캡처 확인)는 v2 다([ADR 0007](docs/adr/0007-ui-design-route-later.md)).
