@@ -23,7 +23,8 @@ from pathlib import Path
 
 from awf import REPO_ROOT, fsutil
 from awf import profile as profile_mod
-from awf.roles import read_roles
+from awf.backend_base import BackendError
+from awf.roles import instance_path, read_roles
 
 NAME = "claude-code"
 CLI = "claude"
@@ -448,7 +449,13 @@ def context_usage(prof: dict | None, *, transcript: str | None = None, target: s
         if not path.is_file():
             path, reason = None, "transcript-not-found"
     else:
-        path, reason = find_transcript(target, env)
+        lookup = target
+        if prof and target.startswith("instance:"):
+            record = _read_json(instance_path(prof, NAME, target.removeprefix("instance:")))
+            session = record.get("result", {}).get("SESSION")
+            if session:
+                lookup = f"session:{session}"
+        path, reason = find_transcript(lookup, env)
     unknown = {"CONTEXT_PCT": "unknown", "HANDOFF": "unknown"}
     if path is None:
         return {**unknown, "REASON": reason}
@@ -824,7 +831,8 @@ def parse_headless_result(stdout: str) -> dict:
         return {}
     if not isinstance(data, dict):
         return {}
-    out = {"SESSION": data.get("session_id") or ""}
+    session = data.get("session_id")
+    out = {"SESSION": session if isinstance(session, str) and _SESSION_RE.fullmatch(session) else ""}
     usage = data.get("usage")
     if isinstance(usage, dict):
         with contextlib.suppress(TypeError, ValueError):
@@ -839,13 +847,18 @@ def parse_headless_result(stdout: str) -> dict:
 
 def headless_run(prompt_file: str, workspace: str, out_dir: str, *, name: str = "headless",
                  model: str | None = None, effort: str | None = None, max_turns: int | None = None,
-                 resume: str | None = None, schema: str | None = None, runner=subprocess.run) -> dict:
+                 resume: str | None = None, schema: str | None = None, runner=subprocess.run,
+                 agent: str | None = None, agent_root: Path | None = None) -> dict:
     """세션 하나를 끝까지 돌린다. 원문은 <out_dir>/<name>.json, 마지막 메시지는 <name>.out.md."""
     if not _FILE_NAME_RE.match(name):
         raise ValueError(f"name 꼴이 아니다: {name}")
     schema_text = Path(schema).read_text(encoding="utf-8") if schema else None
     cmd = build_headless_cmd(model=model, effort=effort, max_turns=max_turns, resume=resume, name=name,
                              schema_text=schema_text)
+    if agent:
+        cmd += ["--agent", agent]
+        if agent_root:
+            cmd += ["--add-dir", str(agent_root)]
     with open(prompt_file, "rb") as stdin:
         proc = runner(cmd, cwd=workspace, stdin=stdin, capture_output=True)
     stdout = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, bytes) else (proc.stdout or "")
@@ -865,12 +878,91 @@ def headless_run(prompt_file: str, workspace: str, out_dir: str, *, name: str = 
     return out
 
 
+# ---------------------------------------------------------------- 다른 런타임의 러너가 부르는 단계 역할(cli)
+
+
+def _agent_root(prof: dict, workspace: Path, role: str) -> Path | None:
+    """생성한 역할 정의가 있는지 확인한다. 연결된 작업 공간에서는 메인 정의도 찾는다."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", role):
+        raise ValueError(f"role 이름 꼴이 아니다: {role}")
+    file = Path("agents") / f"{AGENT_PREFIX}{role}.md"
+    main = Path(prof.get("_main_checkout") or prof["_project_root"]).resolve()
+    folders = [(workspace / ".claude", None)]
+    if workspace != main and profile_mod._main_checkout(workspace) == main:
+        folders.append((main / ".claude", main))
+    folders.append((Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"), None))
+    for folder, extra in folders:
+        path = folder / file
+        if path.is_file():
+            if is_generated(path):
+                return extra
+            break
+    raise BackendError(2, "no-role", f"aw agents gen --runtime {NAME} 으로 {role} 역할을 설치한다")
+
+
+def _run_role(prof: dict, record: dict, instance: str, text: str, *, resume: str | None = None) -> dict:
+    workspace = Path(record["workspace"])
+    root = _agent_root(prof, workspace, record["role"])
+    results = Path(prof["paths"]["state_dir"]) / "runtime" / NAME / "results"
+    results.mkdir(parents=True, exist_ok=True)
+    out_dir = tempfile.mkdtemp(dir=results, prefix=f"{instance}-")
+    with tempfile.TemporaryDirectory() as folder:
+        prompt = Path(folder) / "input.txt"
+        prompt.write_text(text, encoding="utf-8")
+        result = headless_run(str(prompt), str(workspace), out_dir, name=instance,
+                              agent=AGENT_PREFIX + record["role"], agent_root=root, resume=resume,
+                              model=record["model"], effort=record["effort"])
+    session = result.get("SESSION") or ""
+    if not _SESSION_RE.fullmatch(session) or not result.get("OUTPUT") or (resume and resume != session):
+        result.update(ERROR="runtime", REASON="role-result-incomplete")
+    return result
+
+
+def spawn_role(prof: dict, *, role: str, instance: str, input_text: str, workspace: str | None = None,
+               tier: str | None = None, model: str | None = None, effort: str | None = None) -> dict:
+    path = instance_path(prof, NAME, instance)
+    folder = Path(workspace or Path.cwd()).expanduser().resolve(strict=True)
+    with fsutil.file_lock(path):
+        if path.is_file():
+            old = fsutil.read_json(path)
+            if old["role"] != role or old["workspace"] != str(folder) or not old.get("result"):
+                raise BackendError(3, "instance-conflict", "같은 이름의 역할이 있거나 시작 결과가 확인되지 않았다")
+            return {"INSTANCE": instance, "EXISTING": "yes", **old["result"]}
+        selected = model_for(prof, tier, model) if tier else {"MODEL": model}
+        record = {"role": role, "workspace": str(folder), "model": selected["MODEL"],
+                  "effort": effort or effort_for(prof, role)["EFFORT"]}
+        fsutil.write_json(path, record)
+        try:
+            result = _run_role(prof, record, instance, input_text)
+        except (BackendError, FileNotFoundError):
+            path.unlink()
+            raise
+        if result.get("SESSION"):
+            fsutil.write_json(path, {**record, "result": result})
+        return {"INSTANCE": instance, **result, "WARN": selected.get("WARN")}
+
+
+def resume_role(prof: dict, *, instance: str, message: str) -> dict:
+    path = instance_path(prof, NAME, instance)
+    with fsutil.file_lock(path):
+        if not path.is_file():
+            return {"RESUMED": "no"}
+        record = fsutil.read_json(path)
+        session = record.get("result", {}).get("SESSION")
+        if not session:
+            raise BackendError(3, "instance-conflict", "역할 시작 결과를 확인하지 못했다")
+        result = _run_role(prof, record, instance, message, resume=session)
+        if not result.get("ERROR"):
+            result["RESUMED"] = "yes"
+        return result
+
+
 # ---------------------------------------------------------------- spawn_role · resume_role(tool)
 
 
 def spawn_role_args(role: str, instance: str, input_text: str, *, model: str | None = None,
                     agents_dir: Path | None = None) -> dict:
-    """spawn_role 은 tool 꼴이다. 세션이 Agent 도구를 이 인자로 부른다(코드가 띄우지 않는다).
+    """같은 런타임의 러너는 Agent 도구를 이 인자로 부른다.
 
     model 은 Agent 도구가 받는 별칭일 때만 넣는다. 전체 모델 ID 는 역할 정의의 model 이 쓰인다.
     """

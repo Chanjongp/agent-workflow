@@ -92,6 +92,9 @@ Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="u
         self.assertEqual((folder / "hooks.json").read_text(encoding="utf-8"), actual)
 
     def test_capture_uses_last_cumulative_count_once(self):
+        self.profile.with_name("profile.local.toml").write_text(
+            '[runtime]\ntargets = ["claude-code", "codex"]\n[runtime.layers]\nrunner = "codex"\n',
+            encoding="utf-8")
         transcript = self.root / "sample.jsonl"
         def event(kind, second, **extra):
             return {"type": "event_msg", "timestamp": f"2026-12-09T00:00:0{second}Z",
@@ -108,7 +111,8 @@ Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="u
             self.assertEqual(out["layers"]["L3"]["rework"]["uncached"], 31)
             self.assertEqual(out["total"]["duration_ms"], 3000)
             self.assertNotIn(SESSION, str(out))
-        partial = json.loads(self.aw("usage", "W-0002", "--capture", "L4", "--transcript", str(transcript),
+        partial = json.loads(self.aw("usage", "W-0002", "--capture", "L4", "--runtime", "codex",
+                                     "--transcript", str(transcript),
                                      "--since", "2026-12-09T00:00:02.5Z", "--until", "2026-12-09T00:00:03.5Z"))
         self.assertEqual(partial["total"]["input"], 20)
         self.assertEqual(partial["total"]["duration_ms"], 1000)
@@ -130,6 +134,9 @@ Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="u
 
     def test_spawn_and_resume_use_one_session_in_linked_workspace(self):
         self.fake_codex()
+        local = self.profile.with_name("profile.local.toml")
+        local.write_text('[runtime]\ntargets = ["claude-code", "codex"]\n'
+                         '[runtime.layers]\nrunner = "claude-code"\nrole = "codex"\n', encoding="utf-8")
         state = self.state / "items" / "W-0001.json"
         git = ["git", "-C", str(self.project)]
         subprocess.run([*git, "init", "-q"], check=True)
@@ -145,11 +152,16 @@ Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="u
         self.assertIn("PROFILE=ok", self.aw("profile", "check", cwd=workspace))
         self.assertIn("ERROR=no-role", self.aw(*invocation, code=2, cwd=workspace))
         self.generate()
+        checked = self.aw("runtime", "check_role", "--role", "implement", "--workspace", str(workspace),
+                          cwd=workspace)
+        self.assertIn(f"DEFINITION={self.project}/.codex/agents/aw-implement.toml", checked)
+        self.assertFalse((self.root / "calls.jsonl").exists())
         spawned = dict(line.split("=", 1) for line in self.aw(*invocation, cwd=workspace).splitlines())
         self.assertEqual(spawned["SESSION"], SESSION)
         self.assertEqual(spawned["TOKENS"], "126")
         self.assertEqual(Path(spawned["OUTPUT"]).read_text(encoding="utf-8"), first.read_text(encoding="utf-8"))
         self.assertTrue((workspace / ".codex").is_dir())
+        local.write_text(local.read_text().replace('role = "codex"', 'role = "claude-code"'), encoding="utf-8")
         self.assertIn("EXISTING=yes", self.aw(*invocation, cwd=workspace))
         followup = self.root / "message.txt"
         followup.write_text("follow up\nsecond line", encoding="utf-8")
@@ -179,6 +191,14 @@ Path(args[args.index("--output-last-message") + 1]).write_text(text, encoding="u
 
     def test_headless_rework_is_separate_from_normal_calls(self):
         self.fake_codex()
+        self.profile.with_name("profile.local.toml").write_text(
+            '[runtime]\ntargets = ["claude-code", "codex"]\n[runtime.layers]\nrole = "codex"\n',
+            encoding="utf-8")
+        # 잘못된 어댑터를 골라도 실제 런타임은 실행하지 않는다.
+        other = self.bin / "claude"
+        other.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        other.chmod(0o755)
+        self.assertIn("AVAILABLE=unknown", self.aw("runtime", "tool_available", "--tool", "browser"))
         command = ("runtime", "headless_run", "--workspace", str(self.project), "--out-dir", str(self.root),
                    "--key", "W-0001", "--layer", "L3a", "--prompt", "review")
         self.aw(*command)

@@ -252,9 +252,19 @@ def run_apply_request(args) -> int:
     if choice == "defer":
         emit(GATE=args.gate, CHOICE=choice, APPLIED="deferred")
         return 0
+    answer = board_decisions.resolution(request)
+    if answer is None:
+        emit(GATE=args.gate, CHOICE=choice, APPLIED="review")
+        return 0
+    gate = gates[args.gate]
+    bundle = {}
     if status == "pending":
-        b.gate_resolve(args.gate, board_decisions.resolution(request))
-    emit(GATE=args.gate, CHOICE=choice, APPLIED="yes" if status == "pending" else "already")
+        result = b.gate_resolve(args.gate, answer)
+        if gate.get("source") == "worker":
+            bundle = {k: result[k] for k in ("QID", "BUNDLE_DONE", "ANSWER", "PENDING") if k in result}
+    elif gate.get("source") == "worker":
+        bundle = {"ANSWERED": "yes"} if gate.get("answered_at") else b.bundle_answer(gate)
+    emit(GATE=args.gate, CHOICE=choice, APPLIED="yes" if status == "pending" else "already", **bundle)
     return 0
 
 

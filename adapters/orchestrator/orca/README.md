@@ -168,7 +168,7 @@ orca 위에서는 새 세션을 orca 탭으로 띄운다. 런타임 어댑터(cl
 | 게이트 필드 | 게이트는 `id` · `task_id` · `status` · `question` · `options`(JSON 글) · `resolution` · `resolved_at` · `created_at` 뿐이다 | 게이트마다 stage `gate` 인 담는 Task 를 만들고, spec 끝 `<!-- aw:gate {…} -->` 에 gate/v1 필드를 둔다. 판정하면 담는 Task 를 `completed` 로 닫는다 |
 | 워커 Task 상태 | orca 가 워커 Task 를 관리한다 | 질문 게이트를 만들어도 워커 Task 를 `blocked` 로 바꾸지 않는다. 감독 게이트(approval · security · merge …)의 Task 만 `blocked` 로 둔다 |
 | 기동 명세의 `TASK` 줄 | 스펙은 만든 뒤 고칠 수 없다 | `TASK` 줄 없이 만들고, 읽을 때 Task ID 로 넣는다. `aw task create --spec <파일>` 은 그 글을 파일에 다시 쓴다 |
-| 워커 띄우기 | | `runtime.targets` 의 첫 값을 `--agent` 로 바꾼다(`claude-code` → `claude`). `WORKSPACE` 는 `--worktree path:<경로>` 로 넘긴다. 모델은 `MODELS` 의 `runner=<등급>` 에 매핑된 값 또는 `models.runner.<런타임>` 을 쓴다. `efforts.runner.<런타임>` 은 `--effort` 로 넘긴다. effort 에 연결할 모델이 없으면 워커 기동 전에 사용 오류를 낸다 |
+| 워커 띄우기 | | `runtime.layers.runner`를 `--agent`로 바꾼다. 값이 없으면 `runtime.targets`의 첫 값을 쓴다(`claude-code` → `claude`). `WORKSPACE` 는 `--worktree path:<경로>` 로 넘긴다. 모델은 `MODELS` 의 `runner=<등급>` 에 매핑된 값 또는 `models.runner.<런타임>` 을 쓴다. `efforts.runner.<런타임>` 은 `--effort` 로 넘긴다. effort 에 연결할 모델이 없으면 워커 기동 전에 사용 오류를 낸다 |
 | `run-create` · `run-current` · `run-use` · `worker-start` | | `--environment local` 을 붙인다 |
 | 멱등 키(op_key) | `--retry-request` 는 orca 가 기록한 요청을 다시 보내는 플래그다 | op_key 를 넘기지 않는다. 기록 파일 `ops` 에 op_key → 만든 ID 를 두고, 같은 키면 `EXISTING=yes` 로 그 ID 를 돌려준다 |
 | 메일 보낸 쪽 | 코디네이터가 채팅에서 워커에게 보내면 보낸 쪽이 세션 핸들(`orca_…`)이다. 워커 터미널 핸들이 진행 안내(`status`, payload `lastSeen` · `modelWait`)를 보낸다 | 워커에게 간 세션 핸들 메일은 코디네이터가 보낸 것으로 읽는다. 터미널 핸들은 `worker-list` 의 `terminal` 로 워커를 찾는다. 진행 안내는 `notice` · `auto: true` |

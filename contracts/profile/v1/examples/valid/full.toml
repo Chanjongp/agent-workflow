@@ -25,6 +25,14 @@ kind = "inline"
 [runtime]
 targets = ["claude-code", "codex"]
 
+[runtime.layers]
+design = "claude-code"
+plan = "codex"
+runner = "codex"
+role = "claude-code"
+supervisor = "claude-code"
+record = "codex"
+
 [stages]
 list = ["analyze", "implement", "ship", "verify"]
 

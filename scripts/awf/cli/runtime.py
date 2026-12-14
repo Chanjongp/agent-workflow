@@ -1,7 +1,7 @@
 """aw runtime — runtime/v1 역할 · 세션 연산과 넘겨받음 확인(takeover).
 
 연산을 내는 쪽은 awf.session.provider 가 고른다: 세션 연산을 내는 오케스트레이터(profile `orchestrator.kind`),
-아니면 런타임 어댑터(`runtime.targets` 의 첫 값). 출력은 `KEY=value` 줄이다.
+아니면 계층에 맞는 런타임 어댑터. 출력은 `KEY=value` 줄이다.
 """
 
 from __future__ import annotations
@@ -85,7 +85,7 @@ def register(sub) -> None:
     o.add_argument("--surface", default="interactive", choices=["interactive", "background", "manual"])
     o.add_argument("--name", default="session")
     o.add_argument("--layer", choices=profile_mod.SESSION_LAYERS, help="profile 에서 모델 · 노력 수준을 읽을 계층")
-    o.add_argument("--runtime", help="세션을 띄울 런타임(기본: runtime.targets 의 첫 값)")
+    o.add_argument("--runtime", help="세션을 띄울 런타임(기본: 계층 설정 또는 runtime.targets 의 첫 값)")
     o.add_argument("--model")
     o.add_argument("--effort")
     o.add_argument("--op-key")
@@ -140,7 +140,10 @@ def _implementation(args, *, require_profile: bool = False):
     if require_profile and prof is None:
         raise BackendError(2, "profile", "프로젝트 profile 이 필요하다")
     try:
-        rt = _runtime.runtime_module(args, prof)
+        layer = usage.LAYER_KEYS[args.layer] if args.op == "headless_run" else "role"
+        rt = _runtime.runtime_module(args, prof, layer=layer, instance=getattr(args, "instance", None))
+    except ValueError as exc:
+        raise BackendError(2, "usage", str(exc)) from exc
     except adapters.AdapterError as exc:
         raise BackendError(2, "runtime", str(exc)) from exc
     impl = getattr(rt, args.op, None)
@@ -214,7 +217,7 @@ def run_tool_available(args) -> int:
 def run_launch(args) -> int:
     b = backend(args)
     targets = b.prof["runtime"]["targets"]
-    runtime = args.runtime or targets[0]
+    runtime = args.runtime or profile_mod.runtime_for(b.prof, args.layer)
     if runtime not in targets:
         emit(ERROR="usage", REASON=f"런타임 {runtime} 이 runtime.targets 에 없다")
         return 2

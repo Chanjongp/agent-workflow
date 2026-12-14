@@ -14,7 +14,9 @@ export function pendingGates(gates: AwGate[]): AwGate[] {
         }
       }
     }
-    return { ...g, question: short(question, 240) }
+    // 워커 질문 뒤의 메시지 ID와 추천 번호는 전송용 표지다. 추천 근거는 본문에 남긴다.
+    if (g.options) question = question.replace(/\s+\[ask:[^\]\s]+\](?:\s+\[due:[^\]\s]+\])?(?:\s+\[rec:\d+\])?$/, '')
+    return { ...g, question: short(question, g.options ? 300 : 240) }
   })
 }
 

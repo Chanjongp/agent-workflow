@@ -306,3 +306,32 @@ test('a model change rewrites one cell of the personal profile and keeps the tea
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('saving a layer runtime through the worker keeps both models and the team profile intact', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'aw-board-runtime-'))
+  const profile = join(dir, 'profile.toml')
+  const local = join(dir, 'profile.local.toml')
+  const target = { profile }
+  const team = 'version = 1\n[runtime]\ntargets = ["codex", "claude-code"]\n'
+  const models = '[models]\nrunner = { codex = "cx-mid", claude-code = "sonnet" }\n'
+  await writeFile(profile, team, { encoding: 'utf8' })
+  await writeFile(local, models, { encoding: 'utf8' })
+  const host = mockHost({ settings: { statusBarSeconds: 0, orcaPath: '/nonexistent/orca' } })
+  const worker = await mountWorker(main, { host, commands: ['board.open'] })
+  try {
+    const change = { target, section: 'runtime' as const, layer: 'L3' as const, value: 'claude-code', expected: '' }
+    const saved = await worker.request('board.setModel', change)
+    assert.deepEqual(saved.layers.L3, { local: 'claude-code', team: '' })
+    assert.deepEqual(saved.layers.L3a, { local: '', team: '' })
+    assert.deepEqual((await worker.request('board.models', { target })).layers, saved.layers)
+    await assert.rejects(worker.request('board.setModel', change), /바뀌었어요/)
+    assert.equal(await readFile(local, 'utf8'), models + '\n[runtime.layers]\nrunner = "claude-code"\n')
+    const reset = await worker.request('board.setModel', { ...change, value: '', expected: 'claude-code' })
+    assert.equal(reset.layers.L3.local, '')
+    assert.equal(await readFile(profile, 'utf8'), team)
+    assert.equal((await stat(local)).mode & 0o777, 0o600)
+  } finally {
+    await worker.deactivate()
+    await rm(dir, { recursive: true, force: true })
+  }
+})

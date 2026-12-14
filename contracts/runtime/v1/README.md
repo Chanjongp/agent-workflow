@@ -28,7 +28,7 @@
 
 | 꼴 | 부르는 방법 |
 | --- | --- |
-| `cli` | `python3 scripts/aw.py runtime <연산> [--<입력> <값>]…`. `context_usage` 는 `aw context-usage`, `install_guard` 는 `aw agents gen` 으로 부른다. 세션 연산은 profile `orchestrator.kind` 의 어댑터가 세션 연산을 내면 그것으로, 아니면 런타임 어댑터로 고른다. 기본 런타임은 `runtime.targets` 의 첫 값이다. [CLI 연산](../../../docs/cli.md#런타임-세션-runtimev1) |
+| `cli` | `python3 scripts/aw.py runtime <연산> [--<입력> <값>]…`. `context_usage` 는 `aw context-usage`, `install_guard` 는 `aw agents gen` 으로 부른다. 세션 연산은 profile `orchestrator.kind` 의 어댑터가 세션 연산을 내면 그것으로, 아니면 런타임 어댑터로 고른다. 새 세션과 단계 역할은 `runtime.layers`의 계층별 값을 따른다. 값이 없으면 `runtime.targets`의 첫 값을 쓴다. [CLI 연산](../../../docs/cli.md#런타임-세션-runtimev1) |
 | `tool` | 세션이 런타임의 도구를 직접 부른다. 어댑터 문서가 도구 이름 · 인자 · 결과를 읽는 방법을 정한다. 결과 키는 이 계약의 출력 키와 같은 뜻으로 읽는다 |
 
 - 입력 이름의 `_` 는 CLI 에서 `-` 로 쓴다. 여러 줄 입력(`prompt` · `input` · `message`)은 값 대신 `@<파일 경로>` 를 받는다.
@@ -74,7 +74,7 @@ HANDOFF=no
 | `background` | 사람 화면 없이 돌고, 사람이 나중에 붙을 수 있는 세션으로 띄운다 |
 | `manual` | 어댑터가 띄울 수 없다. `MANUAL` 명령을 사람이 실행한다 |
 
-`aw runtime launch_session --layer <계층>` 은 profile 의 계층별 모델과 effort 를 위 연산의 `model` · `effort` 로 넘긴다. `--runtime` 으로 지정한 설치 대상의 값을 읽으며, 생략하면 `runtime.targets` 의 첫 값을 쓴다. 명령에 준 모델과 effort 가 profile 에서 읽은 값에 우선한다. [계층별 세션 열기](../../../docs/cli.md#계층별-세션-열기).
+`aw runtime launch_session --layer <계층>` 은 profile 의 계층별 모델과 effort 를 위 연산의 `model` · `effort` 로 넘긴다. 런타임은 `--runtime` → `runtime.layers.<계층>` → `runtime.targets`의 첫 값 순으로 고른다. 명령에 준 모델과 effort 가 profile 에서 읽은 값에 우선한다. [계층별 세션 열기](../../../docs/cli.md#계층별-세션-열기).
 
 ### 선택
 
@@ -160,8 +160,8 @@ HANDOFF=no
 | 연산 | Claude Code | Codex |
 | --- | --- | --- |
 | `headless_run` | `cli` | `cli` |
-| `spawn_role` | `tool` · 같은 세션의 서브에이전트 | `cli` · 설치한 역할 지시로 별도 세션 실행 |
-| `resume_role` | `tool` · 같은 세션의 서브에이전트 | `cli` · 인스턴스에 기록한 세션 ID로 재개 |
+| `spawn_role` | 같은 런타임의 러너는 `tool`로 서브에이전트를 호출한다. 다른 러너는 `cli`로 설치한 역할을 실행한다 | `cli` · 설치한 역할 지시로 별도 세션 실행 |
+| `resume_role` | 서브에이전트는 `tool`, 별도 세션은 `cli`로 재개 | `cli` · 인스턴스에 기록한 세션 ID로 재개 |
 | `launch_session` | `cli` · `background` 또는 `manual` | `cli` · `manual` |
 | `model_for` | `cli` · 별칭 또는 전체 모델 ID | `cli` · 모델 ID |
 | `context_usage` | `cli` · 대화 기록과 상태 줄 캐시 | `cli` · 저장된 대화 기록의 마지막 입력 토큰과 창 크기 |

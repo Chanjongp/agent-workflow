@@ -612,7 +612,7 @@ class OrcaBackend(BackendBase):
         ws = [w for w in self._workers(t["run"]) if w["task"] == task]
         if t.get("status") == "dispatched" and ws and ws[-1]["liveness"] != "exited":
             raise BackendError(3, "busy", f"{task} 에 살아 있는 워커 {ws[-1]['id']} 가 있다")
-        runtime = ((self.prof.get("runtime") or {}).get("targets") or ["claude-code"])[0]
+        runtime = profile_mod.runtime_for(self.prof, "runner")
         args = ["--task", task, "--agent", AGENT_FOR_RUNTIME.get(runtime, runtime)]
         spec = t.get("spec") or ""
         m = re.search(r"^WORKSPACE:\s*(\S.*)$", spec, re.M)

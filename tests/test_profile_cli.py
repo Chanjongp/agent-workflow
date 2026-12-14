@@ -73,6 +73,20 @@ class ProfileCliTest(AwCase):
         self.assertEqual(self.kv(self.ok("profile", "show"))["PROFILE_LOCAL"], str(local))
         self.assertEqual(self.kv(self.ok("profile", "check"))["LOCAL"], str(local))
 
+    def test_layer_runtimes_merge_per_key_and_must_be_installed(self):
+        with self.profile_path.open("a", encoding="utf-8") as f:
+            f.write('\n[runtime]\ntargets = ["codex", "claude-code"]\n'
+                    '[runtime.layers]\nrunner = "codex"\nplan = "claude-code"\n')
+        local = self._write_local(self.profile_path.parent, '[runtime]\nlayers = { runner = "claude-code" }\n')
+        data = json.loads(self.ok("profile", "show", "--json"))
+        self.assertEqual(data["runtime"], {"targets": ["codex", "claude-code"],
+                                           "layers": {"runner": "claude-code", "plan": "claude-code"}})
+        for bad in ('targets = ["codex"]', 'layers = { unknown = "codex" }', 'layers = { role = "other" }'):
+            local.write_text(f"[runtime]\n{bad}\n", encoding="utf-8")
+            code, message, _ = self.aw("profile", "check")
+            self.assertEqual(code, 1)
+            self.assertIn("$.runtime.layers", message)
+
     def test_change_review_defaults_and_personal_override(self):
         data = json.loads(self.ok("profile", "show", "--json"))
         self.assertEqual(data["change_review"], {"enabled": True, "runtime": "claude-code"})

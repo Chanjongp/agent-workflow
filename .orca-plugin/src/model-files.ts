@@ -2,7 +2,7 @@
 // 팀 profile.toml 은 읽기만 한다.
 import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
-import { buildSettings, changeError, NO_PROFILE, setValue, type ModelChange, type ModelSettings } from './model-settings'
+import { buildSettings, changeError, NO_PROFILE, setLayerRuntime, setValue, type ModelChange, type ModelSettings } from './model-settings'
 
 const LOCAL_NAME = 'profile.local.toml'
 
@@ -43,7 +43,9 @@ export async function saveModelChange(profile: string, codexHome: string, change
   const { settings, file, local } = await load(profile, codexHome)
   const error = changeError(settings, change)
   if (error) throw new Error(error)
-  const next = setValue(local ?? '', change.section, change.key, change.runtime, change.value)
+  const next = change.section === 'runtime'
+    ? setLayerRuntime(local ?? '', change.layer, change.value)
+    : setValue(local ?? '', change.section, change.key, change.runtime, change.value)
   if (next === (local ?? '')) return settings
 
   // 개인 파일이 다른 곳을 가리키는 링크면 링크를 남기고 가리키는 파일을 고친다.

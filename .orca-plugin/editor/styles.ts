@@ -98,12 +98,15 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); o
 .n { margin-top: 6px; font-size: 26px; font-weight: 640; line-height: 1.2; }
 .n small { margin-left: 6px; font-weight: 450; font-size: 12px; color: var(--dim); }
 .hint { font-weight: 400; }
-.lmodel { margin-top: 2px; font-size: 11.5px; font-weight: 450; color: var(--dim);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lmodel { display: grid; min-width: 0; margin-top: 2px; font-size: 12px; font-weight: 450; color: var(--dim); }
+.lmodel strong { font-weight: 600; color: var(--ink); }
+.lmodel .mono { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .models { margin-bottom: 18px; }
 .models .lbar { margin-bottom: 8px; }
 .models h3 { margin: 0; font-size: 14px; }
 .models select { width: 100%; min-width: 132px; }
+.runtime-picker { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; font-weight: 560; margin: 10px 0; }
+.runtime-picker select { width: auto; min-width: 200px; }
 .models .data td:first-child { width: 30%; }
 .mrow { display: flex; flex-direction: column; font-weight: 560; }
 .mrow small { font-weight: 400; font-size: 12px; color: var(--dim); }
@@ -135,11 +138,14 @@ tbody th { font-weight: 400; }
 .gate-yes { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, var(--line));
   background: color-mix(in srgb, var(--green) 10%, var(--paper)); }
 .gate-no { color: var(--red); }
+.gate-others { color: var(--accent); }
 .gate-dialog { width: min(460px, calc(100vw - 32px)); padding: 22px; color: var(--ink); background: var(--paper);
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 18px 56px #0004; }
 .gate-dialog::backdrop { background: #0008; }
-.gate-dialog form { display: grid; gap: 12px; }
-.gate-dialog p { margin: 0; }
+.gate-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere; }
+.gate-dialog p, .gate-options { margin: 0; }
+.gate-dialog :is(p, ol):empty { display: none; }
+.gate-options { padding-left: 24px; }
 .gate-dialog label { font-weight: 600; }
 .gate-dialog textarea { width: 100%; padding: 9px 11px; resize: vertical; color: var(--ink); background: var(--bg);
   border: 1px solid var(--line); border-radius: 7px; font: inherit; }

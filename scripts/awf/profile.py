@@ -42,7 +42,7 @@ DEFAULTS: dict = {
     },
     "tracker": {"kind": "local", "hierarchy": ["feature", "task"]},
     "orchestrator": {"kind": "inline"},
-    "runtime": {"targets": ["claude-code"]},
+    "runtime": {"targets": ["claude-code"], "layers": {}},
     "stages": {"list": ["analyze", "implement", "ship", "verify"]},
     "delivery": {"kind": "pr", "ci_wait": "snapshot"},
     # 전달물을 만든 뒤 Claude 가 전달물을 리뷰하고 코멘트를 단다. 모델 · effort 는 models · efforts 의 change-review.
@@ -112,6 +112,14 @@ def check(raw: dict) -> list[str]:
     errors = validate(raw, schema())
     if raw.get("version") != 1:
         errors.append("$.version: profile/v1 은 version = 1 이어야 한다")
+    runtime = raw.get("runtime", {})
+    if isinstance(runtime, dict):
+        targets = runtime.get("targets", DEFAULTS["runtime"]["targets"])
+        layers = runtime.get("layers", {})
+        if isinstance(targets, list) and isinstance(layers, dict):
+            for key, name in layers.items():
+                if name not in targets:
+                    errors.append(f"$.runtime.layers.{key}: 런타임 {name} 이 runtime.targets 에 없다")
     vcs = raw.get("vcs")
     if isinstance(vcs, dict) and isinstance(vcs.get("branch_pattern"), str):
         errors += _branch_pattern_errors(vcs["branch_pattern"])
@@ -250,6 +258,13 @@ def expand_paths(prof: dict, *, slug: str = "_") -> dict:
     for key in ("specs_dir", "adr_dir", "cir_dir"):
         paths[key] = str(Path(paths[key].format(**values)).expanduser())
     return paths
+
+
+def runtime_for(prof: dict, layer: str | None = None) -> str:
+    """계층별 런타임을 정하지 않았으면 설치 목록의 첫 값을 쓴다."""
+    runtime = prof.get("runtime") or DEFAULTS["runtime"]
+    targets = runtime.get("targets") or DEFAULTS["runtime"]["targets"]
+    return runtime.get("layers", {}).get(layer) or targets[0]
 
 
 def model_for(prof: dict, tier: str, runtime: str) -> str | None:

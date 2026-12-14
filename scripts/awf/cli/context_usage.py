@@ -30,7 +30,15 @@ def run(args) -> int:
         emit(context_pct="unknown", handoff="unknown", reason=f"profile-invalid: {exc}")
         return 0
     try:
-        rt = _runtime.runtime_module(args, prof)
+        instance = args.target.removeprefix("instance:") if args.target.startswith("instance:") else None
+        rt = _runtime.runtime_module(args, prof, layer="role" if instance else None, instance=instance)
+        # 계층별로 다른 세션을 열 수 있다. 현재 세션은 설정 변경 뒤에도 같은 런타임에서 잰다.
+        if prof and not args.runtime and not args.transcript and args.target == "self":
+            for name in prof["runtime"]["targets"]:
+                candidate = adapters.load_runtime(name)
+                if candidate.session_id():
+                    rt = candidate
+                    break
         if not hasattr(rt, "context_usage"):
             emit(context_pct="unknown", handoff="unknown", reason=f"unsupported:{rt.NAME}")
             return 0

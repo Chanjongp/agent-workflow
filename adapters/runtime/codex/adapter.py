@@ -17,7 +17,7 @@ from pathlib import Path
 from awf import REPO_ROOT, fsutil, guard, usage
 from awf import profile as profile_mod
 from awf.backend_base import BackendError
-from awf.roles import read_roles
+from awf.roles import instance_path, read_roles
 
 NAME = "codex"
 CLI = "codex"
@@ -290,12 +290,6 @@ def _run_exec(prompt: str, workspace: str, out_dir: Path, *, name: str, model: s
     return out
 
 
-def _instance_path(prof: dict, instance: str) -> Path:
-    if not _NAME.fullmatch(instance):
-        raise ValueError(f"instance 이름 꼴이 아니다: {instance}")
-    return Path(prof["paths"]["state_dir"]) / "runtime" / NAME / "instances" / f"{instance}.json"
-
-
 def _role_definition(prof: dict, role: str, workspace: Path) -> tuple[dict, str, Path]:
     if not _NAME.fullmatch(role):
         raise ValueError(f"role 이름 꼴이 아니다: {role}")
@@ -342,7 +336,7 @@ def _prepare_worktree_hooks(prof: dict, workspace: Path) -> None:
 
 def spawn_role(prof: dict, *, role: str, instance: str, input_text: str, workspace: str | None = None,
                tier: str | None = None, model: str | None = None, effort: str | None = None) -> dict:
-    record_path = _instance_path(prof, instance)
+    record_path = instance_path(prof, NAME, instance)
     workspace_path = Path(workspace or Path.cwd()).expanduser().resolve(strict=True)
     workspace = str(workspace_path)
     with fsutil.file_lock(record_path):
@@ -377,7 +371,7 @@ def spawn_role(prof: dict, *, role: str, instance: str, input_text: str, workspa
 
 
 def resume_role(prof: dict, *, instance: str, message: str) -> dict:
-    record_path = _instance_path(prof, instance)
+    record_path = instance_path(prof, NAME, instance)
     with fsutil.file_lock(record_path):
         if not record_path.is_file():
             return {"RESUMED": "no"}
@@ -432,7 +426,7 @@ def context_usage(prof: dict | None, *, transcript: str | None = None, target: s
         session = session_id() if target == "self" else _uuid(target.removeprefix("session:"))
         if target.startswith("instance:") and prof:
             try:
-                record = fsutil.read_json(_instance_path(prof, target.removeprefix("instance:")))
+                record = fsutil.read_json(instance_path(prof, NAME, target.removeprefix("instance:")))
                 session = _uuid(_object(_object(record).get("result")).get("SESSION"))
             except (OSError, ValueError):
                 return {**unknown, "REASON": "instance-not-found"}

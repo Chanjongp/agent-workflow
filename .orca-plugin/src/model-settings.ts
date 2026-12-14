@@ -1,10 +1,14 @@
-// 계층별 모델과 effort. profile 의 models · efforts 를 읽고, 개인 파일(profile.local.toml)의 한 칸만 고친다.
+// 계층별 런타임 · 모델 · effort. 개인 파일(profile.local.toml)의 한 칸만 고친다.
 // 순수 함수만 둔다. 파일 읽기와 쓰기는 src/model-files.ts 가 한다.
-import type { Layer } from './layers/schema'
+import { LAYERS, type Layer } from './layers/schema'
 
 export const RUNTIMES = ['claude-code', 'codex'] as const
 export type Runtime = typeof RUNTIMES[number]
 export type Section = 'models' | 'efforts'
+export const RUNTIME_NAMES: Record<Runtime, string> = { 'claude-code': 'Claude Code', codex: 'Codex' }
+const RUNTIME_KEYS = {
+  L1: 'design', L2: 'plan', L3: 'runner', L3a: 'role', L4: 'supervisor', L5: 'record'
+} as const satisfies Record<Layer, string>
 
 /** 계층 → profile 키. skills/setup-project 의 계층별 모델과 effort 선택 표와 같다. */
 export const LAYER_SLOTS: Record<Layer, { models: readonly string[]; efforts: readonly string[] }> = {
@@ -332,13 +336,13 @@ function splitLines(text: string): string[] {
   return text === '' ? [] : text.split(/\r?\n/)
 }
 
-/** `models.<키>.<런타임>` · `efforts.<키>.<런타임>` → 값. 표 머리 · 점 키 · 한 줄 표를 모두 읽는다. */
+/** 모델 · effort와 runtime.layers 값을 읽는다. 표 머리 · 점 키 · 한 줄 표를 모두 읽는다. */
 export function readValues(text: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const line of scan(splitLines(text))) {
     if (line.kind !== 'kv' || line.table === null) continue
     const full = [...line.table, ...line.key]
-    if (full[0] !== 'models' && full[0] !== 'efforts') continue
+    if (full[0] !== 'models' && full[0] !== 'efforts' && !startsWith(full, ['runtime', 'layers'])) continue
     if (full.length === 3 && line.value.t === 'str') out[full.join('.')] = line.value.v
     if (full.length === 2 && line.value.t === 'table') {
       for (const [rt, v] of line.value.entries) out[`${full[0]}.${full[1]}.${rt}`] = v
@@ -349,12 +353,21 @@ export function readValues(text: string): Record<string, string> {
 
 /** `runtime.targets`. 없으면 null. 모르는 런타임은 뺀다. */
 export function readTargets(text: string): Runtime[] | null {
-  for (const line of scan(splitLines(text))) {
+  const raw = splitLines(text)
+  const lines = scan(raw)
+  for (const [i, line] of lines.entries()) {
     if (line.kind !== 'kv' || line.table === null) continue
     const full = [...line.table, ...line.key]
-    if (full.length === 2 && full[0] === 'runtime' && full[1] === 'targets' && line.value.t === 'list') {
-      return line.value.items.filter((v): v is Runtime => (RUNTIMES as readonly string[]).includes(v))
+    if (full.length !== 2 || full[0] !== 'runtime' || full[1] !== 'targets') continue
+    let list = line.value
+    if (list.t === 'other' && lines[i + 1]?.kind === 'cont') {
+      // 런타임 이름에는 #이 없다. 배열을 여러 줄에 썼으면 각 줄의 주석을 빼고 다시 읽는다.
+      let end = i + 1
+      while (lines[end]?.kind === 'cont') end++
+      const s = raw.slice(i, end).map((row) => row.split('#', 1)[0]).join(' ')
+      list = value({ s, i: s.indexOf('=') + 1 }).value
     }
+    return list.t === 'list' ? list.items.filter((v): v is Runtime => RUNTIMES.some((rt) => v === rt)) : []
   }
   return null
 }
@@ -390,6 +403,15 @@ function endOf(lines: readonly Line[], header: number): number {
  * 보드가 안전하게 고칠 수 없는 꼴이면 Error 를 던진다. 다른 줄과 주석은 그대로 둔다.
  */
 export function setValue(text: string, section: Section, slotKey: string, runtime: Runtime, next: string): string {
+  return setCell(text, section, slotKey, runtime, next)
+}
+
+export function setLayerRuntime(text: string, layer: Layer, next: string): string {
+  if (next && !RUNTIMES.some((rt) => rt === next)) throw new Error('지원하지 않는 런타임이에요.')
+  return setCell(text, 'runtime', 'layers', RUNTIME_KEYS[layer], next)
+}
+
+function setCell(text: string, section: Section | 'runtime', slotKey: string, field: string, next: string): string {
   if (next !== '' && !VALUE.test(next)) throw new Error('모델 · effort 이름 꼴이 아니에요.')
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const raw = splitLines(text)
@@ -423,7 +445,7 @@ export function setValue(text: string, section: Section, slotKey: string, runtim
     throw refuse()
   }
 
-  const own = strings.filter((i) => lines[i].key[lines[i].key.length - 1] === runtime)
+  const own = strings.filter((i) => lines[i].key[lines[i].key.length - 1] === field)
   if (own.length > 1) throw refuse()
   if (own.length === 1) {
     const i = own[0]
@@ -434,34 +456,35 @@ export function setValue(text: string, section: Section, slotKey: string, runtim
     const i = inline[0]
     const line = lines[i]
     const entries = line.value.t === 'table' ? line.value.entries : []
-    const has = entries.some(([rt]) => rt === runtime)
+    const has = entries.some(([key]) => key === field)
     if (next === '' && !has) return text
-    const kept = next === '' ? entries.filter(([rt]) => rt !== runtime) : has
-      ? entries.map(([rt, v]): [string, string] => [rt, rt === runtime ? next : v])
-      : [...entries, [runtime, next] as [string, string]]
+    const kept = next === '' ? entries.filter(([key]) => key !== field) : has
+      ? entries.map(([key, v]): [string, string] => [key, key === field ? next : v])
+      : [...entries, [field, next] as [string, string]]
     if (kept.length === 0) raw.splice(i, 1)
     else raw[i] = withComment(`${line.indent}${line.keyText} = { ${kept.map(([rt, v]) => `${bareKey(rt)} = ${quote(v)}`).join(', ')} }`, line.comment)
   } else if (next === '') {
     return text
   } else if (headers.length === 1) {
-    raw.splice(endOf(lines, headers[0]), 0, `${runtime} = ${quote(next)}`)
+    raw.splice(endOf(lines, headers[0]), 0, `${field} = ${quote(next)}`)
   } else if (strings.length > 0) {
     const last = lines[strings[strings.length - 1]]
-    const keyText = [...target, runtime].slice(last.table?.length ?? 0).join('.')
+    const keyText = [...target, field].slice(last.table?.length ?? 0).join('.')
     raw.splice(strings[strings.length - 1] + 1, 0, `${last.indent}${keyText} = ${quote(next)}`)
   } else if (sectionHeaders.length === 1) {
-    raw.splice(endOf(lines, sectionHeaders[0]), 0, `${slotKey} = { ${runtime} = ${quote(next)} }`)
+    raw.splice(endOf(lines, sectionHeaders[0]), 0, `${slotKey} = { ${field} = ${quote(next)} }`)
   } else {
     while (raw.length && raw[raw.length - 1].trim() === '') raw.pop()
     if (raw.length) raw.push('')
-    raw.push(`[${section}]`, `${slotKey} = { ${runtime} = ${quote(next)} }`, '')
+    if (section === 'runtime') raw.push('[runtime.layers]', `${field} = ${quote(next)}`, '')
+    else raw.push(`[${section}]`, `${slotKey} = { ${field} = ${quote(next)} }`, '')
   }
   const out = raw.join(eol)
   const result = out.endsWith(eol) || out === '' ? out : `${out}${eol}`
 
   // 고친 칸 말고는 읽히는 값이 같아야 한다. 다르면 쓰지 않는다.
   const before = readValues(text)
-  const slot = `${section}.${slotKey}.${runtime}`
+  const slot = `${section}.${slotKey}.${field}`
   if (next === '') delete before[slot]
   else before[slot] = next
   const after = readValues(result)
@@ -487,25 +510,26 @@ export interface Slot {
 export interface ModelSettings {
   /** 개인 값을 쓰는 파일. */
   file: string
-  /** profile `runtime.targets`. 첫 값이 Orca 자동 워커의 런타임이다. */
+  /** profile `runtime.targets`. 계층 설정이 없으면 첫 값을 쓴다. */
   runtimes: Runtime[]
+  layers: Record<Layer, { team: string; local: string }>
   slots: Slot[]
   catalogs: Record<Runtime, Catalog>
   /** 비어 있지 않으면 고를 수 없는 이유. */
   locked: string
 }
 
-export interface ModelChange {
-  section: Section
-  key: string
-  runtime: Runtime
+export type ModelChange = (
+  | { section: Section; key: string; runtime: Runtime }
+  | { section: 'runtime'; layer: Layer }
+) & {
   /** '' 이면 개인 값을 지운다. */
   value: string
   /** 화면이 본 개인 값. 그 사이 파일이 바뀌었으면 쓰지 않는다. */
   expected: string
 }
 
-export const NO_PROFILE = 'profile 경로를 정하면 계층별 모델과 effort 를 고를 수 있어요'
+export const NO_PROFILE = 'profile 경로를 정하면 계층별 런타임과 모델, effort를 고를 수 있어요.'
 
 export function buildSettings(input: {
   file: string
@@ -517,7 +541,12 @@ export function buildSettings(input: {
   const team = readValues(input.team ?? '')
   const local = readValues(input.local ?? '')
   const targets = readTargets(input.local ?? '') ?? readTargets(input.team ?? '') ?? ['claude-code']
-  const runtimes = targets.length ? [...new Set(targets)] : ['claude-code' as Runtime]
+  const runtimes = [...new Set(targets)]
+  const layers = {} as ModelSettings['layers']
+  for (const layer of LAYERS) {
+    const id = `runtime.layers.${RUNTIME_KEYS[layer]}`
+    layers[layer] = { team: team[id] ?? '', local: local[id] ?? '' }
+  }
   const slots: Slot[] = []
   for (const section of ['models', 'efforts'] as const) {
     const keys = [...new Set(Object.values(LAYER_SLOTS).flatMap((s) => s[section]))]
@@ -528,14 +557,31 @@ export function buildSettings(input: {
       }
     }
   }
-  const locked = input.locked ?? (input.team === null ? `profile 을 읽지 못했어요: ${input.file.replace(/profile\.local\.toml$/, 'profile.toml')}` : '')
+  const locked = input.locked ?? (input.team === null ? `profile 을 읽지 못했어요: ${input.file.replace(/profile\.local\.toml$/, 'profile.toml')}`
+    : runtimes.length === 0 ? 'profile 의 runtime.targets에서 지원하는 런타임을 찾지 못했어요.' : '')
   return {
     file: input.file,
     runtimes,
+    layers,
     slots,
     catalogs: { 'claude-code': CLAUDE_CODE_CATALOG, codex: codexCatalog(input.codexCache) },
     locked
   }
+}
+
+export function layerRuntime(settings: ModelSettings, layer: Layer): Runtime | undefined {
+  const { local, team } = settings.layers[layer]
+  return local || team ? settings.runtimes.find((rt) => rt === (local || team)) : settings.runtimes[0]
+}
+
+export function runtimeChoices(settings: ModelSettings, layer: Layer): Choice[] {
+  const { team, local } = settings.layers[layer]
+  const parent = team ? settings.runtimes.find((rt) => rt === team) : settings.runtimes[0]
+  const inherited = parent ? `${team ? '팀 설정' : '프로젝트 기본'} · ${RUNTIME_NAMES[parent]}` : '런타임 확인 필요'
+  const out = [{ value: '', label: inherited },
+    ...settings.runtimes.map((rt) => ({ value: rt, label: RUNTIME_NAMES[rt] }))]
+  if (local && !settings.runtimes.some((rt) => rt === local)) out.push({ value: local, label: `${local} (목록 밖)` })
+  return out
 }
 
 export function slotOf(settings: ModelSettings, section: Section, key: string, runtime: Runtime): Slot | undefined {
@@ -579,19 +625,27 @@ const ALL_KEYS: Record<Section, Set<string>> = {
 /** 요청 본문을 검사한다. 맞지 않으면 null. */
 export function parseChange(raw: unknown): ModelChange | null {
   if (!isRecord(raw)) return null
-  const { section, key, runtime, value, expected } = raw
+  const { section, layer, key, runtime, value, expected } = raw
+  if (typeof value !== 'string' || typeof expected !== 'string' || value.length > 120 || expected.length > 120) return null
+  if (section === 'runtime') {
+    const known = LAYERS.find((k) => k === layer)
+    return known ? { section, layer: known, value, expected } : null
+  }
   if ((section !== 'models' && section !== 'efforts') || typeof key !== 'string' || !ALL_KEYS[section].has(key)) return null
   if (typeof runtime !== 'string' || !(RUNTIMES as readonly string[]).includes(runtime)) return null
-  if (typeof value !== 'string' || typeof expected !== 'string' || value.length > 120 || expected.length > 120) return null
   return { section, key, runtime: runtime as Runtime, value, expected }
 }
 
 /** 지금 설정에 비춰 바꿀 수 없으면 이유를, 바꿀 수 있으면 null 을 돌려준다. */
 export function changeError(settings: ModelSettings, change: ModelChange): string | null {
   if (settings.locked) return settings.locked
-  const slot = slotOf(settings, change.section, change.key, change.runtime)
+  const slot = change.section === 'runtime' ? settings.layers[change.layer] : slotOf(settings, change.section, change.key, change.runtime)
   if (!slot) return 'profile 의 runtime.targets 에 없는 런타임이에요.'
   if (slot.local !== change.expected) return '그 사이 profile.local.toml 의 값이 바뀌었어요. 새로 읽은 값을 확인하고 다시 고르세요.'
+  if (change.section === 'runtime') {
+    const next = change.value || slot.team
+    return !next || settings.runtimes.some((rt) => rt === next) ? null : 'profile 의 runtime.targets 에 없는 런타임이에요.'
+  }
   if (change.value === '') return null
   if (!VALUE.test(change.value)) return '모델 · effort 이름 꼴이 아니에요.'
   const allowed = choices(settings, change.section, change.key, change.runtime).map((c) => c.value)

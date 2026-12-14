@@ -6,14 +6,21 @@ const CHOICES: Record<string, { yes: string; no: string; yesLabel: string; noLab
   merge: { yes: 'merged', no: 'hold', yesLabel: '이미 머지됨을 확인', noLabel: '머지 보류' }
 }
 
+const WORKER_KINDS = new Set([
+  'decision', 'input', 'review', 'design', 'verify-skip', 'rollback-limit', 'align-conflict', 'handoff-limit'
+])
+
 export const BOARD_DECISION_SUBJECT = 'aw:board-gate-decision'
 export const BOARD_DECISION_NOTICE = 'Orca 보드에서 판정 요청을 저장했습니다. aw gates requests로 확인하고 해당 판정 절차를 이으세요.'
 export const BOARD_DECISION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 export const BOARD_REASON_MAX = 500
 
 export function gateChoices(kind: string, options: readonly string[]) {
-  const choices = CHOICES[kind]
-  return choices && options.includes(choices.yes) && options.includes(choices.no) ? choices : null
+  if (options.length < 2 || options.length > 4 || options.some((s) => !s.trim())) return null
+  const binary = Object.hasOwn(CHOICES, kind) ? CHOICES[kind] : null
+  if (binary && options.includes(binary.yes) && options.includes(binary.no)) return { binary, worker: false }
+  const worker = WORKER_KINDS.has(kind)
+  return worker || kind === 'environment' || kind === 'stall' ? { binary: null, worker } : null
 }
 
 export function gateOptions(value: unknown): string[] {
@@ -24,5 +31,5 @@ export function gateOptions(value: unknown): string[] {
       return []
     }
   }
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+  return Array.isArray(value) && value.every((v) => typeof v === 'string') ? value : []
 }

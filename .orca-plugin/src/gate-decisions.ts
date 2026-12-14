@@ -7,8 +7,9 @@ import type { Target } from './target'
 export interface GateDecisionInput {
   run: string
   gate: string
-  answer: 'yes' | 'no'
+  answer: 'yes' | 'no' | 'others'
   reason?: string
+  options?: string[]
 }
 
 export interface GateDecisionResult {
@@ -27,11 +28,12 @@ export async function submitGateDecision(exec: Exec, target: Target, input: Gate
   }
   if (typeof run !== 'string' || !BOARD_DECISION_ID.test(run) ||
       typeof gate !== 'string' || !BOARD_DECISION_ID.test(gate) ||
-      (answer !== 'yes' && answer !== 'no')) {
+      (answer !== 'yes' && answer !== 'no' && answer !== 'others')) {
     throw new Error('판정 요청의 Run, 게이트 또는 선택을 읽을 수 없어요.')
   }
   if (answer === 'no' && !reason) throw new Error('NO를 선택한 사유를 적어 주세요.')
-  if (reason.length > BOARD_REASON_MAX || /\0/.test(reason)) throw new Error('사유를 500자 이내로 적어 주세요.')
+  if (answer === 'others' && !reason) throw new Error('답변을 적어 주세요.')
+  if (reason.length > BOARD_REASON_MAX || /\0/.test(reason)) throw new Error('사유나 답변을 500자 이내로 적어 주세요.')
 
   const localJson = ['--environment', 'local', '--json']
   const shown = record(await exec(['orchestration', 'run-show', '--id', run, '--full', ...localJson]))
@@ -44,15 +46,21 @@ export async function submitGateDecision(exec: Exec, target: Target, input: Gate
   const live = (Array.isArray(found.gates) ? found.gates : []).map(record).find((g) => g.id === gate && g.run_id === run && g.status === 'pending')
   if (!live) throw new Error('이미 처리됐거나 이동한 게이트예요. 보드를 새로고침하세요.')
   const kind = typeof live.question === 'string' ? live.question.trim().split(/\s+/, 1)[0] : ''
-  const choices = gateChoices(kind, gateOptions(live.options))
-  if (!choices) throw new Error('이 게이트의 선택지는 감독의 gates에서 고르세요.')
+  const options = gateOptions(live.options)
+  const choices = gateChoices(kind, options)
+  const choice = answer === 'others' ? 'others' : choices?.binary?.[answer]
+  if (!choices || !choice) throw new Error('이 게이트의 선택지는 감독의 gates에서 고르세요.')
+  if (input.options && JSON.stringify(input.options) !== JSON.stringify(options)) {
+    throw new Error('게이트 선택지가 바뀌었어요. 보드를 새로고침하세요.')
+  }
 
   const directory = join(target.stateDir, 'board-decisions', run)
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const id = crypto.randomUUID()
   const temporary = join(directory, `.${id}.tmp`)
   const destination = join(directory, `${gate}.json`)
-  const receipt = { version: 1, id, project: target.project, run, gate, kind, choice: choices[answer], reason, created_at: new Date().toISOString() }
+  const receipt = { version: 1, id, project: target.project, run, gate, kind, choice, reason,
+    ...(choice === 'others' ? { options } : {}), created_at: new Date().toISOString() }
   await writeFile(temporary, JSON.stringify(receipt) + '\n', { encoding: 'utf8', flag: 'wx', mode: 0o600 })
   try {
     // 같은 행을 두 탭에서 눌러도 먼저 완성한 요청 하나를 보존한다.

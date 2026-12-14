@@ -1,7 +1,9 @@
 import { assert, test } from 'orca/testing'
 import {
-  buildSettings, changeError, choices, codexCatalog, parseChange, readTargets, readValues, setValue
+  buildSettings, changeError, choices, codexCatalog, layerRuntime, parseChange, readTargets, readValues,
+  runtimeChoices, setLayerRuntime, setValue
 } from './model-settings'
+import { LAYERS } from './layers/schema'
 
 // 연결 절차가 만드는 개인 파일 꼴(profile-draft.md): 한 줄 표에 런타임별 값.
 const LOCAL = `[models]
@@ -153,4 +155,50 @@ test('a missing team profile locks the choices', () => {
   const settings = buildSettings({ file: '/p/profile.local.toml', team: null, local: null, codexCache: null })
   assert.match(settings.locked, /\/p\/profile\.toml/)
   assert.deepEqual(settings.runtimes, ['claude-code'])
+})
+
+test('all six layer runtimes inherit independently, with a reset to the team or first target', () => {
+  const team = '[runtime]\ntargets = ["codex", "claude-code"]\n[runtime.layers]\nrunner = "claude-code"\n'
+  const settings = (local: string) => buildSettings({ file: '/p/profile.local.toml', team, local, codexCache: CACHE })
+  let local = LOCAL
+  const keys = ['design', 'plan', 'runner', 'role', 'supervisor', 'record']
+  for (const [index, layer] of LAYERS.entries()) {
+    const expected = layer === 'L3' ? 'claude-code' : 'codex'
+    const next = layer === 'L3' ? 'codex' : 'claude-code'
+    assert.equal(layerRuntime(settings(local), layer), expected)
+    local = setLayerRuntime(local, layer, next)
+    assert.equal(readValues(local)[`runtime.layers.${keys[index]}`], next)
+    assert.equal(layerRuntime(settings(local), layer), next)
+    assert.equal(layerRuntime(settings(setLayerRuntime(local, layer, '')), layer), expected)
+  }
+  assert.equal(local.startsWith(LOCAL), true)
+  assert.deepEqual(LAYERS.map((l) => layerRuntime(settings(local), l)),
+    ['claude-code', 'claude-code', 'codex', 'claude-code', 'claude-code', 'claude-code'])
+  assert.deepEqual(runtimeChoices(settings(local), 'L1').map((c) => c.value), ['', 'codex', 'claude-code'])
+})
+
+test('reads multi-line targets with comments and keeps the target order when saving', () => {
+  const local = '[runtime]\ntargets = [ # 설치 순서\n  "codex",\n  "claude-code", # 둘째\n]\n'
+  assert.deepEqual(readTargets(local), ['codex', 'claude-code'])
+  assert.equal(setLayerRuntime(local, 'L1', 'claude-code'), local + 'layers = { design = "claude-code" }\n')
+  const settings = buildSettings({ file: '', team: '[runtime]\ntargets = []', local: null, codexCache: null })
+  assert.match(settings.locked, /runtime.targets/)
+  assert.equal(layerRuntime(settings, 'L1'), undefined)
+})
+
+test('runtime changes keep targets, comments, other keys and reject stale or unavailable choices', () => {
+  const team = '[runtime]\ntargets = ["codex", "claude-code"]\n'
+  const local = '[runtime]\ntargets = ["codex"]\nlayers = { plan = "codex", runner = "codex" } # 설정\n'
+  const settings = buildSettings({ file: '/p/profile.local.toml', team, local, codexCache: null })
+  const input = { section: 'runtime' as const, layer: 'L3' as const, expected: 'codex', value: '' }
+  assert.deepEqual(parseChange(input), input)
+  assert.equal(parseChange({ ...input, layer: 'targets' }), null)
+  assert.equal(changeError(settings, input), null)
+  assert.match(changeError(settings, { ...input, expected: '' }) ?? '', /바뀌었어요/)
+  assert.match(changeError(settings, { ...input, value: 'claude-code' }) ?? '', /runtime.targets/)
+  assert.equal(setLayerRuntime(local, 'L3', ''), local.replace(', runner = "codex"', ''))
+  assert.equal(setLayerRuntime('[runtime]\nlayers.plan = "codex"\n', 'L3', 'claude-code'),
+    '[runtime]\nlayers.plan = "codex"\nlayers.runner = "claude-code"\n')
+  assert.throws(() => setLayerRuntime(local, 'L2', 'bogus'), /지원하지 않는/)
+  assert.throws(() => setLayerRuntime('[runtime]\nlayers = 1\n', 'L3', 'codex'), /직접 고치세요/)
 })

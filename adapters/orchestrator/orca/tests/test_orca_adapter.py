@@ -212,6 +212,19 @@ class TaskTest(OrcaTestBase):
 
 
 class WorkerTest(OrcaTestBase):
+    def test_runner_layer_selects_agent_before_model_tier_and_effort(self):
+        self.prof["runtime"] = {"targets": ["claude-code", "codex"], "layers": {"runner": "codex", "role": "claude-code"}}
+        self.prof["models"]["runner"] = {"claude-code": "sonnet", "codex": "sample-runner"}
+        self.prof["models"]["deep"]["codex"] = "sample-deep"
+        self.prof["efforts"]["runner"] = {"claude-code": "low", "codex": "high"}
+        self.started_task(stage="run")
+        self.started_task(item="W-0002", stage="run", extra="MODELS: runner=deep\n")
+        starts = [c for c in self.fake()["calls"] if c[0] == "worker-start"]
+        self.assertEqual(len(starts), 2)
+        for call, model in zip(starts, ("sample-runner", "sample-deep")):
+            self.assertEqual([call[call.index(k) + 1] for k in ("--agent", "--model", "--effort")],
+                             ["codex", model, "high"])
+
     def test_start_uses_runner_preferences_for_first_runtime(self):
         self.prof["runtime"]["targets"] = ["claude-code", "codex"]
         self.prof["models"]["runner"] = {"claude-code": "sonnet", "codex": "codex-sample"}
@@ -506,6 +519,30 @@ class CliTest(OrcaTestBase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["from"], worker)
         self.assertEqual(rows[0]["change_review"], {"record": "321", "major": 0})
+
+    def test_board_answer_is_read_by_the_run_and_replied_to_the_worker_once(self):
+        task, worker = self.started_task()
+        qid, (gate,) = self.ask_gates(task, worker, lines=(D1,))
+        request = {"version": 1, "project": "todo", "run": self.run, "gate": gate, "id": "test-request",
+                   "kind": "decision", "choice": "others", "options": ["바꾼다", "둔다"], "reason": "저장으로 변경"}
+        directory = Path(self.prof["paths"]["state_dir"]) / "board-decisions" / self.run
+        directory.mkdir(parents=True)
+        (directory / f"{gate}.json").write_text(json.dumps(request), encoding="utf-8")
+        self.fake_call("send", "--to", f"run:{self.run}", "--type", "handoff",
+                       "--subject", "aw:board-gate-decision", "--body", "보드 요청을 확인하세요.")
+        notice = self.backend().msg_inbox()[-1]
+        self.assertEqual((notice["to"], notice["subject"]), ("coordinator", "aw:board-gate-decision"))
+        code, requests = self.aw("gates", "requests")
+        self.assertEqual((code, json.loads(requests)), (0, [{**request, "status": "pending"}]))
+        apply = ("gates", "apply-request", "--run", self.run, gate, request["id"])
+        code, out = self.aw(*apply)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"QID={qid}", out)
+        self.assertIn("BUNDLE_DONE=yes", out)
+        self.assertIn("ANSWER=D-1: 저장으로 변경", out)
+        self.assertEqual(self.aw("msg", "reply", qid, "D-1: 저장으로 변경")[0], 0)
+        self.assertIn("ANSWERED=yes", self.aw(*apply)[1])
+        self.assertEqual([m["body"] for m in self.backend().msg_inbox(to=worker)], ["D-1: 저장으로 변경"])
 
     def test_cli_flow(self):
         spec = Path(self.tmp.name) / "dispatch.txt"
