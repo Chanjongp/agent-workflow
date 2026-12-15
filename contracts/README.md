@@ -79,7 +79,7 @@ contracts/<이름>/v1/
 - 러너가 역할을 띄울 때 프롬프트 맨 앞에 두는 `KEY: value` 줄 묶음. 첫 줄 `ROLE: <analyze|implement|ship|verify>`.
 - 공통 필수: `ROLE` · `ITEM`(키) · `STATE`(상태 파일 경로) · `WORK_DIR` · `REPORT: stage-report/v1`.
 - 역할별 필수: analyze `INPUT`(요청 파일 경로 또는 항목 ID) · implement `WORKSPACE` · `BRANCH` · ship `WORKSPACE` · `BRANCH` · `CHECKS_GATE`(정렬 `MODE: align` 은 빼도 된다) · verify `WORKSPACE` · `CHANGE` · `EXPECTED_HEAD` · `RUN`.
-- 선택: `TITLE` · `MODE`(analyze `analyze-first` · `direct`, ship `align`) · `PRE_REBASE_SHA`(정렬 ship) · `DESIGN_DOC`(`<경로> (step S<n>)`) · `DESIGN_JUDGMENT: yes` · `APPROVED_PLAN` · `PLAN_REVISION` · `DECISIONS_ANSWERED`(`D-1: 2 / D-2: 1`) · `DECISION_ADD` · `ROLLBACK_INPUT` · `REVIEW_ROUND`(`<k>` 또는 후속 회차 `<k>c|s|g|r<j>`) · `REVIEW_MODELS` · `RERUN_SCOPE`(`all` · `none` · AC 목록 + 근거) · `PREVIOUS_RUN` · `PLAN_RECORD` · `RESUME_FROM`(인계 파일) · `CONTEXT_HANDOFF`(인계 기준).
+- 선택: `TITLE` · `ITEM_RULES` · `MODE`(analyze `analyze-first` · `direct`, ship `align`) · `PRE_REBASE_SHA`(정렬 ship) · `DESIGN_DOC`(`<경로> (step S<n>)`) · `DESIGN_JUDGMENT: yes` · `APPROVED_PLAN` · `PLAN_REVISION` · `DECISIONS_ANSWERED`(`D-1: 2 / D-2: 1`) · `DECISION_ADD` · `ROLLBACK_INPUT` · `REVIEW_ROUND`(`<k>` 또는 후속 회차 `<k>c|s|g|r<j>`) · `REVIEW_MODELS` · `RERUN_SCOPE`(`all` · `none` · AC 목록 + 근거) · `PREVIOUS_RUN` · `PLAN_RECORD` · `RESUME_FROM`(인계 파일) · `CONTEXT_HANDOFF`(인계 기준).
 - 모르는 키는 역할이 무시한다. 값에 개인정보를 넣지 않는다.
 
 ### stage-report/v1

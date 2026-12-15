@@ -25,7 +25,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
-from awf import bodyguard, fsutil, state
+from awf import bodyguard, fsutil, publish, state
 from awf.tracker_base import D_ID_RE, STATUSES, TrackerBase, TrackerError, apply_check, apply_decision, decision_value
 
 NUM_RE = re.compile(r"^[0-9]+$")
@@ -34,11 +34,103 @@ NOT_FOUND_RE = re.compile(r"HTTP 404|Not Found|Could not resolve to an? (Issue|P
 REPO_URL_RE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
 
 
+class Project:
+    """프로젝트 항목을 추가하기 전에 현재 값을 읽고, 필드 변경 결과도 확인한다."""
+
+    def __init__(self, tracker, config):
+        self.tracker = tracker
+        self.config = config
+        self.field = config.get("field", "Status")
+
+    def _query(self, query, **variables):
+        args = ["-f", f"query={query}"]
+        for name, value in variables.items():
+            if value is not None:
+                args.extend(["-F" if isinstance(value, int) else "-f", f"{name}={value}"])
+        result = self.tracker._api("graphql", *args)
+        if not isinstance(result, dict) or result.get("errors") or not result.get("data"):
+            raise TrackerError(1, "board", "보드 응답을 확인하지 못했다")
+        return result["data"]
+
+    def resolve(self):
+        query = """query($login:String!, $number:Int!, $field:String!) {
+          repositoryOwner(login:$login) {
+            ... on ProjectV2Owner {
+              projectV2(number:$number) { id field(name:$field) {
+                ... on ProjectV2SingleSelectField { id options { id name } }
+              } }
+            }
+          }
+        }"""
+        data = self._query(query, login=self.config["owner"], number=self.config["number"], field=self.field)
+        project = data["repositoryOwner"]["projectV2"]
+        field = project["field"]
+        return project["id"], field["id"], {o["name"]: o["id"] for o in field["options"]}
+
+    def current(self, project_id, n):
+        query = """query($owner:String!, $name:String!, $number:Int!, $field:String!, $after:String) {
+          repository(owner:$owner, name:$name) { issue(number:$number) {
+            id projectItems(first:100, after:$after) {
+              nodes { id project { id } fieldValueByName(name:$field) {
+                ... on ProjectV2ItemFieldSingleSelectValue { optionId }
+              } }
+              pageInfo { hasNextPage endCursor }
+            }
+          } }
+        }"""
+        owner, name = self.tracker.repo.split("/", 1)
+        cursor = None
+        while True:
+            data = self._query(query, owner=owner, name=name, number=int(n), field=self.field, after=cursor)
+            issue = data["repository"]["issue"]
+            page = issue["projectItems"]
+            for node in page["nodes"]:
+                if node["project"]["id"] == project_id:
+                    value = node["fieldValueByName"]
+                    return issue["id"], node["id"], value["optionId"] if value else None
+            if not page["pageInfo"]["hasNextPage"]:
+                return issue["id"], None, None
+            cursor = page["pageInfo"]["endCursor"]
+            if not cursor:
+                raise TrackerError(1, "board", "보드 목록이 끊겼다")
+
+    def mark(self, n, status, *, initial=False):
+        target = self.config["map"].get(status)
+        if not target:
+            return "missing"
+        project, field, options = self.resolve()
+        if target not in options:
+            return "missing"
+        issue, item, value = self.current(project, n)
+        if not item:
+            added = self._query("""mutation($project:ID!, $issue:ID!) {
+              addProjectV2ItemById(input:{projectId:$project, contentId:$issue}) { item { id } }
+            }""", project=project, issue=issue)
+            item = added["addProjectV2ItemById"]["item"]["id"]
+            # 자동화 또는 다른 세션이 먼저 상태를 채웠을 수 있다.
+            _, actual, value = self.current(project, n)
+            if item != actual:
+                raise TrackerError(1, "board", "보드 추가 결과를 확인하지 못했다")
+        if value == options[target] or (initial and value):
+            return "already"
+        changed = self._query("""mutation($project:ID!, $item:ID!, $field:ID!, $option:String!) {
+          updateProjectV2ItemFieldValue(input:{
+            projectId:$project, itemId:$item, fieldId:$field, value:{singleSelectOptionId:$option}
+          }) { projectV2Item { id } }
+        }""", project=project, item=item, field=field, option=options[target])
+        if (changed["updateProjectV2ItemFieldValue"]["projectV2Item"]["id"] != item
+                or self.current(project, n)[1:] != (item, options[target])):
+            raise TrackerError(1, "board", "보드 상태가 바뀌었는지 확인하지 못했다")
+        return "set"
+
+
 class GithubTracker(TrackerBase):
     kind = "github"
 
     def __init__(self, prof: dict):
         super().__init__(prof)
+        self.options = prof["tracker"].get("github", {})
+        self.project = Project(self, self.options["project"]) if self.options.get("project") else None
         self.gh = shlex.split(os.environ.get("AW_GH") or "gh")
         self.project_root = Path(prof.get("_repo") or prof.get("_project_root") or ".")
         self._repo = (prof.get("tracker") or {}).get("repo") or None
@@ -169,6 +261,18 @@ class GithubTracker(TrackerBase):
     # ------------------------------------------------------------ 읽기 연산
 
     def get_item(self, rid: str) -> dict:
+        item = self._issue_item(rid)
+        if self.project and item["status"] == "open":
+            try:
+                project, _, options = self.project.resolve()
+                progress = self.project.config["map"].get("in_progress")
+                if progress in options and self.project.current(project, item["id"])[2] == options[progress]:
+                    item["status"] = "in_progress"
+            except (TrackerError, TypeError, KeyError, ValueError):
+                item["board_warning"] = "board-unavailable"
+        return item
+
+    def _issue_item(self, rid):
         data = self._issue(rid)
         labels = [lb.get("name", "") if isinstance(lb, dict) else str(lb) for lb in data.get("labels") or []]
         tr = self.prof.get("tracker") or {}
@@ -188,9 +292,20 @@ class GithubTracker(TrackerBase):
         if (data.get("issue_dependencies_summary") or {}).get("blocked_by"):
             item["depends_on"] = self._blockers(item["id"])
         for prefix, field in (("spec:", "spec_ref"), ("step:", "step"), ("route:", "route")):
-            val = next((lb[len(prefix):] for lb in labels if lb.startswith(prefix)), None)
-            if val:
-                item[field] = val
+            if field in ("spec_ref", "step") and not self.options.get("spec_labels", True):
+                continue
+            values = {lb[len(prefix):] for lb in labels if lb.startswith(prefix) and lb != prefix}
+            if field != "route" and len(values) > 1:
+                raise TrackerError(3, "spec-conflict", "명세 라벨이 여럿이다")
+            if values:
+                item[field] = sorted(values)[0]
+        if not item.get("spec_ref") or not item.get("step"):
+            local = publish.local_link(self.prof, item["id"])
+            if item.get("spec_ref") and local.get("spec_ref", item["spec_ref"]) != item["spec_ref"]:
+                raise TrackerError(3, "spec-conflict", "명세 라벨과 로컬 연결이 다르다")
+            if not item.get("spec_ref"):
+                item.pop("step", None)
+            item.update(local)
         body = self._body(data)
         item.update({"updated_at": bodyguard.updated_marker(body), "location": data.get("html_url", ""),
                      "body": body})
@@ -286,12 +401,39 @@ class GithubTracker(TrackerBase):
         except (TrackerError, KeyError, TypeError):
             return None  # 유형을 제공하지 않는 저장소에서도 기존 kind 라벨을 쓴다.
 
+    def preflight(self):
+        result = super().preflight()
+        if not self.project:
+            return result
+        try:
+            _, _, options = self.project.resolve()
+        except (TrackerError, TypeError, KeyError, ValueError) as exc:
+            raise TrackerError(1, "board", "보드 조회 권한과 단일 선택 필드를 확인한다") from exc
+        if set(self.project.config["map"].values()) - options.keys():
+            raise TrackerError(2, "board-option", "보드 상태 이름과 설정이 다르다")
+        headers = self._invoke(["api", "--include", "user"])
+        scopes = re.search(r"(?im)^x-oauth-scopes:[ \t]*(.*)$", headers.stdout)
+        if scopes and "project" not in [s.strip() for s in scopes[1].split(",")]:
+            raise TrackerError(1, "board-scope", "보드 쓰기 권한을 확인한다")
+        return {"BOARD": "readable", "WRITE_SCOPE": "present" if scopes else "unknown"}
+
+    def _assignees(self):
+        requested = self.options.get("assignees", [])
+        if not requested:
+            return [], 0
+        names = {row["login"].casefold(): row["login"] for row in self._pages("assignees")}
+        me = self._api("user")["login"] if "@me" in requested else None
+        wanted = {(me if name == "@me" else name).casefold() for name in requested}
+        return [names[k] for k in sorted(wanted) if k in names], len(wanted - names.keys())
+
     def _create_fields(self, meta: dict) -> tuple[list[str], list[str]]:
         requested = list(meta.get("labels", []))
         issue_type = self._issue_type(meta["kind"])
         if not issue_type:
             requested.append(f"kind:{meta['kind']}")
         for field, prefix in (("spec_ref", "spec"), ("step", "step"), ("route", "route")):
+            if field != "route" and not self.options.get("spec_labels", True):
+                continue
             if field in meta:
                 requested.append(f"{prefix}:{meta[field]}")
         present = ["--type", issue_type] if issue_type else []
@@ -323,14 +465,47 @@ class GithubTracker(TrackerBase):
         fsutil.write_json(path, receipt)
         return receipt
 
+    def _check_public(self, key, *, item=None, ref=None, source=None, **post):
+        # 기존 이슈의 라벨을 읽되 생성 미리보기에서는 원격을 호출하지 않는다.
+        if self.options.get("spec_labels", True) and not ref:
+            if not item and source is not None:
+                item = self.state(key).get("item_id")
+                source = None
+            if item:
+                data = source if source is not None else self._issue(item)
+                labels = [v.get("name", "") if isinstance(v, dict) else str(v) for v in data.get("labels", [])]
+                refs = {v[5:] for v in labels if re.fullmatch(r"spec:SPEC-[0-9]{4}", v)}
+                if len(refs) > 1:
+                    raise TrackerError(3, "spec-conflict", "명세 라벨이 여럿이다")
+                ref = next(iter(refs), None)
+        return super()._check_public(key, ref=ref, item=item, **post)
+
+    def preview_item(self, *, key, role, kind, title, body, labels=None, attachments=None, base_dir=None, **fields):
+        if not state.KEY_RE.fullmatch(key or ""):
+            raise TrackerError(2, "usage", "잘못된 작업 키")
+        title, labels = publish.apply_rules(publish.rules(self.prof), title, labels)
+        if not self.options.get("spec_labels", True):
+            labels = [v for v in labels if not v.lower().startswith(("spec:", "step:"))]
+        warnings = self._check_public(key, ref=fields.get("spec_ref"), title=title, body=body,
+                                      labels=labels, attachments=attachments)
+        meta = self._prepare_item(key, role, kind, title, body, labels=labels, **fields)
+        if fields.get("parent"):
+            self._num(fields["parent"])
+        for dep in fields.get("depends_on") or []:
+            self._num(dep)
+        return {"meta": meta, "body": body, "warnings": warnings}
+
     def create_item(self, *, key: str, role: str, kind: str, title: str, body: str, labels=None, parent=None,
                     spec_ref=None, step=None, depends_on=None, route=None, attachments=None,
                     base_dir: str | None = None) -> dict:
         if not state.KEY_RE.fullmatch(key or ""):
             raise TrackerError(2, "usage", "잘못된 작업 키")
         with fsutil.file_lock(self.journal_dir / f"{key}.issue"):
-            meta = self._prepare_item(key, role, kind, title, body, labels=labels, parent=parent,
-                                      spec_ref=spec_ref, step=step, depends_on=depends_on, route=route)
+            preview = self.preview_item(key=key, role=role, kind=kind, title=title, body=body, labels=labels,
+                                        parent=parent, spec_ref=spec_ref, step=step, depends_on=depends_on,
+                                        route=route, attachments=attachments)
+            meta = preview["meta"]
+            title = meta["title"]
             parent = self._num(parent) if parent else None
             deps = list(dict.fromkeys(self._num(rid) for rid in depends_on or []))
             digest = hashlib.sha256(json.dumps([self.repo, meta, body, attachments], sort_keys=True).encode()).hexdigest()
@@ -344,6 +519,9 @@ class GithubTracker(TrackerBase):
                     raise TrackerError(3, "conflict", "이미 게시한 요청과 입력이 다르다", ITEM=receipt["item"])
             else:
                 args, missing_labels = self._create_fields(meta)
+                assigned, missing_people = self._assignees()
+                for account in assigned:
+                    args.extend(["--assignee", account])
                 if parent:
                     self._issue(parent)
                     args.extend(["--parent", parent])
@@ -352,15 +530,34 @@ class GithubTracker(TrackerBase):
                         self._issue(dep)
                     args.extend(["--blocked-by", ",".join(deps)])
                 args.extend(["--title", title, *self._attach_args(attachments)])
-                request = {"digest": digest, "missing_labels": missing_labels}
+                request = {"digest": digest, "missing_labels": missing_labels, "missing_people": missing_people}
+                if self.project:
+                    request["board_pending"] = self.project.config
                 receipt = self._with_body_file(body, lambda f: self._publish(path, request, args, f, base_dir))
 
             n = receipt["item"]
             out = {"ITEM": n, "LOCATION": self.location(n)}
+            warnings = list(preview["warnings"])
             if receipt["missing_labels"]:
-                out["WARN"] = "생략한 라벨 " + ", ".join(receipt["missing_labels"])
+                warnings.append("생략한 라벨 " + ", ".join(receipt["missing_labels"]))
+            if receipt.get("missing_people"):
+                warnings.append(f"assignee-missing({receipt['missing_people']})")
             if not self._journal_has(key, "create_item", n):
-                self._journal_add(key, role, "create_item", "item", n)
+                self._journal_add(key, role, "create_item", "item", n,
+                                  **{k: meta[k] for k in ("spec_ref", "step") if k in meta})
+            if receipt.get("board_pending"):
+                try:
+                    if not self.project or self.project.config != receipt["board_pending"]:
+                        raise TrackerError(3, "board-changed")
+                    current = self._issue_item(n)
+                    if current["status"] == "open" and self.project.mark(n, "open", initial=True) == "missing":
+                        raise TrackerError(2, "board-option")
+                    del receipt["board_pending"]
+                    fsutil.write_json(path, receipt)
+                except (TrackerError, TypeError, KeyError, ValueError, OSError):
+                    warnings.append("board-partial")
+            if warnings:
+                out["WARN"] = " · ".join(warnings)
             try:
                 self._verify_created(key, n, parent, deps, attachments, receipt["partial"])
             except TrackerError as exc:
@@ -408,6 +605,8 @@ class GithubTracker(TrackerBase):
         current = self._body(data)
         original, base = self._pulled_original(wd, n, base_updated, current, target)
         self._guard_body(original, body, base, bodyguard.updated_marker(current))
+        self._check_public(key, item=n if target == "item" else None, source=data, original=original,
+                           body=body, attachments=attachments)
         if target == "change":
             self._with_body_file(body, lambda f: self._run(
                 ["pr", "edit", n, "--repo", self.repo, "--body-file", f, *self._attach_args(attachments)],
@@ -429,9 +628,11 @@ class GithubTracker(TrackerBase):
         self._role_may(op, role)
         n = self._num(item)
         self._own_item(key, n)
-        current = self._body(self._issue(n))
+        data = self._issue(n)
+        current = self._body(data)
         new_body = change(current)
         self._check_rules(current, new_body)
+        self._check_public(key, item=n, source=data, original=current, body=new_body)
         latest = self._body(self._issue(n))
         if latest != current:
             raise TrackerError(3, "conflict", "바꾸는 사이 원격 본문이 바뀌었다. 다시 부른다")
@@ -457,11 +658,13 @@ class GithubTracker(TrackerBase):
         self._need(key, role)
         self._role_may("comment", role)
         n = self._num(rid)
-        is_pr = bool(self._target(n).get("pull_request"))
+        data = self._target(n)
+        is_pr = bool(data.get("pull_request"))
         if is_pr:
             self._own_change(key, n)
         else:
             self._own_item(key, n)
+        self._check_public(key, item=None if is_pr else n, source=data, body=body, attachments=attachments)
         out_text = self._with_body_file(body, lambda f: self._run(
             ["pr" if is_pr else "issue", "comment", n, "--repo", self.repo, "--body-file", f, *self._attach_args(attachments)],
             cwd=base_dir or os.getcwd(), partial=bool(attachments)))
@@ -490,6 +693,7 @@ class GithubTracker(TrackerBase):
             # 그 댓글을 덮는다(본문 가드 없음). 그래서 1단계는 거부하고, 호출자는 새 기록을 단다.
             raise TrackerError(4, "attach-edit-unsupported", "첨부를 붙인 기록 수정은 하지 않는다. 새 기록을 단다")
         data = self._comment(cid)
+        self._check_public(key, source=data, body=body, original=self._body(data))
         self._with_body_file(body, lambda f: self._run(
             ["api", "-X", "PATCH", "-F", f"body=@{f}", f"repos/{self.repo}/issues/comments/{cid}"]))
         remote = self._body(self._comment(cid))
@@ -500,6 +704,17 @@ class GithubTracker(TrackerBase):
         if n != str(self.state(key).get("change_ref")) and not self._journal_has(key, "create_change", n):
             raise TrackerError(4, "not-own-change", f"#{n} 는 이 키의 전달물이 아니다")
 
+    def sync_board(self, *, key, role, item, status):
+        if not self.project:
+            raise self.unsupported("sync_board")
+        self._role_may("set_status", role)
+        n = self._num(item)
+        key = key or n
+        self._own_item(key, n)
+        if self._issue_item(n)["status"] != status:
+            raise TrackerError(3, "conflict", "현재 이슈 상태를 다시 확인한다")
+        return self._mark_board(key, role, n, status, "already", initial=status == "open")
+
     def set_status(self, *, key: str | None, role: str, item: str, status: str) -> dict:
         if not role:
             raise TrackerError(2, "usage", "role 이 필요하다")
@@ -509,19 +724,40 @@ class GithubTracker(TrackerBase):
         n = self._num(item)
         key = key or n
         self._own_item(key, n)
-        current = self.get_item(n)
+        current = self._issue_item(n)
+        result = self._set_issue_status(key, role, n, status, current)
+        if not self.project:
+            return {"MARK": result}
+        return self._mark_board(key, role, n, status, result)
+
+    def _mark_board(self, key, role, n, status, result, *, initial=False):
+        try:
+            board = self.project.mark(n, status, initial=initial)
+        except (TrackerError, TypeError, KeyError, ValueError):
+            return {"MARK": result, "BOARD": "unknown", "WARN": "board-partial"}
+        if board == "set" and result != "set":
+            self._journal_add(key, role, "set_status", "item", n)
+        combined = "set" if "set" in (result, board) else board
+        out = {"MARK": combined, "BOARD": board, "ISSUE": result}
+        if board == "missing":
+            out.update(MARK="missing", WARN="board-missing")
+        elif result == "missing" and self.prof["tracker"].get("in_progress_label"):
+            out["WARN"] = "label-missing"
+        return out
+
+    def _set_issue_status(self, key, role, n, status, current):
         if current["status"] == status:
-            return {"MARK": "already"}
+            return "already"
         path = f"repos/{self.repo}/issues/{n}"
         label = self.prof["tracker"].get("in_progress_label")
         if status == "in_progress":
             if not label:
-                return {"MARK": "missing"}
+                return "missing"
             try:
                 self._api(f"repos/{self.repo}/labels/{quote(label, safe='')}")
             except TrackerError as exc:
                 if exc.error == "not-found":
-                    return {"MARK": "missing"}
+                    return "missing"
                 raise
         if status in ("done", "closed"):
             reason = "completed" if status == "done" else "not_planned"
@@ -533,9 +769,9 @@ class GithubTracker(TrackerBase):
         elif status != "in_progress" and label and label in current["labels"]:
             self._api(f"{path}/labels/{quote(label, safe='')}", "-X", "DELETE")
         self._journal_add(key, role, "set_status", "item", n)
-        if self.get_item(n)["status"] != status:
+        if self._issue_item(n)["status"] != status:
             raise TrackerError(3, "conflict", "원격 이슈 상태를 재확인한다")
-        return {"MARK": "set"}
+        return "set"
 
     # ------------------------------------------------------------ 전달물
 
@@ -558,7 +794,7 @@ class GithubTracker(TrackerBase):
         if item:
             n = self._num(item)
             self._own_item(key, n)
-            self._issue(n)
+            source = self._issue(n)
             relation = relation or "closes"
             body = self._linked_body(body, n, relation)
         elif relation:
@@ -567,6 +803,7 @@ class GithubTracker(TrackerBase):
             state.check_key(key)
         except state.StateError as exc:
             raise TrackerError(2, "usage", "잘못된 작업 키") from exc
+        self._check_public(key, item=item, source=source if item else None, title=title, body=body)
         expected = self.prof["vcs"]["base_branch"]
         with fsutil.file_lock(self.journal_dir / f"{key}.create"):
             st = self.state(key)
@@ -606,11 +843,12 @@ class GithubTracker(TrackerBase):
         n, issue = self._num(change), self._num(item)
         self._own_change(key, n)
         self._own_item(key, issue)
-        self._issue(issue)
+        source = self._issue(issue)
         path = f"repos/{self.repo}/pulls/{n}"
         original = self._body(self._api(path))
         updated = self._linked_body(original, issue, relation)
         if updated != original:
+            self._check_public(key, item=issue, source=source, body=updated, original=original)
             if self._body(self._api(path)) != original:
                 raise TrackerError(3, "conflict", "연결 중 PR 본문이 바뀌었다")
             self._with_body_file(updated, lambda f: self._api(path, "-X", "PATCH", "-F", f"body=@{f}"))

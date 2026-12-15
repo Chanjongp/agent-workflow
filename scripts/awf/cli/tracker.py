@@ -41,7 +41,11 @@ def register(sub) -> None:
     p = sub.add_parser("tracker", help="트래커 쓰기 래퍼(tracker/v1)")
     ops = p.add_subparsers(dest="op", required=True)
 
+    o = ops.add_parser("preflight", help="게시 설정과 보드 조회 확인")
+    o.set_defaults(func=op(run_preflight))
+
     o = ops.add_parser("create", help="작업 항목 생성(work-item/v1 검사) → ITEM, LOCATION")
+    o.add_argument("--dry-run", action="store_true", help="게시 전 초안과 경고를 JSON 으로 확인")
     o.add_argument("--kind", required=True)
     o.add_argument("--title", required=True)
     o.add_argument("--body", required=True, help="본문 파일(frontmatter 없이). - 는 표준 입력")
@@ -111,6 +115,7 @@ def register(sub) -> None:
     o = ops.add_parser("status", help="작업 항목 상태(감독)")
     o.add_argument("id")
     o.add_argument("status", choices=["open", "in_progress", "done", "closed"])
+    o.add_argument("--board-only", action="store_true", help="현재 이슈 상태를 확인하고 보드만 보충한다")
     _common(o, "supervisor")
     o.set_defaults(func=op(run_status))
 
@@ -156,13 +161,23 @@ def register(sub) -> None:
     o.set_defaults(func=op(run_merge))
 
 
+def run_preflight(args) -> int:
+    emit(**_tracker(args).preflight())
+    return 0
+
+
 def run_create(args) -> int:
     split = lambda v: [x.strip() for x in v.split(",") if x.strip()] if v else None  # noqa: E731
-    out = _tracker(args).create_item(
+    tracker = _tracker(args)
+    create = tracker.preview_item if args.dry_run else tracker.create_item
+    out = create(
         key=_key(args), role=args.role, kind=args.kind, title=args.title, body=read_text(args.body),
         labels=split(args.labels), parent=args.parent, spec_ref=args.spec_ref, step=args.step,
         depends_on=split(args.depends_on), route=args.route, attachments=args.attachment)
-    emit(**out)
+    if args.dry_run:
+        emit_json(out)
+    else:
+        emit(**out)
     return 0
 
 
@@ -227,8 +242,11 @@ def run_check_ac(args) -> int:
 
 
 def run_status(args) -> int:
-    emit(**_tracker(args).set_status(key=args.key or os.environ.get("AW_KEY"), role=args.role, item=args.id,
-                                     status=args.status))
+    tracker = _tracker(args)
+    if args.board_only and not hasattr(tracker, "sync_board"):
+        raise tracker.unsupported("sync_board")
+    operation = tracker.sync_board if args.board_only else tracker.set_status
+    emit(**operation(key=args.key or os.environ.get("AW_KEY"), role=args.role, item=args.id, status=args.status))
     return 0
 
 

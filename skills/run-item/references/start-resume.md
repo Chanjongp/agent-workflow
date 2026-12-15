@@ -61,6 +61,7 @@
 
 - 기동 명세에 `DESIGN_DOC` 이 있으면 analyze 에는 그대로, implement 에는 `<경로> (step S<n>)` 꼴로 넘긴다.
 - 단계 값은 analyze 보고의 `ARTIFACTS`(`design_doc=` · `step=`) → 기동 명세 `DESIGN_DOC` 의 `(step S<n>)` 순서로 처음 찾은 곳에서 읽는다.
+- 재개할 때 명세 연결이 비었으면 `aw tracker show <ID>`의 `spec_ref`와 `step`을 확인한다. 라벨을 끈 프로젝트에서도 `item_id`와 명세 단계 표로 조회한다. 후보가 여러 개면 추측하지 않는다.
 - 설계 문서가 없으면 `DESIGN_DOC` 줄을 넣지 않는다.
 - 문서는 있는데 단계를 모르면 implement 를 띄우지 않고 `Q-1` 로 묻는다. 근거: 문서 전체를 넘기면 여러 단계 설계에서 구현 범위가 조용히 넓어진다.
 

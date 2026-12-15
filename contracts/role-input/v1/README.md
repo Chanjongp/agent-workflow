@@ -46,6 +46,7 @@ CONTEXT_HANDOFF: pct=40 tokens=200000 file=/work/sample/W-0004/handoffs/implemen
 | `MODE` | ○ | | ○ | |
 | `DESIGN_JUDGMENT` · `PLAN_REVISION` · `DECISION_ADD` | ○ | | | |
 | `PRE_REBASE_SHA` | | | ○ | |
+| `ITEM_RULES` | ○ | | | |
 | `DESIGN_DOC` | ○ | ○ | | |
 | `APPROVED_PLAN` · `ROLLBACK_INPUT` · `COPY_RULES` | | ○ | | |
 | `REVIEW_ROUND` · `REVIEW_MODELS` | | | ○ | |
@@ -74,6 +75,7 @@ CONTEXT_HANDOFF: pct=40 tokens=200000 file=/work/sample/W-0004/handoffs/implemen
 | `CONTEXT_HANDOFF` | 선택 | `pct=<n> tokens=<n> file=<경로>` | 인계 기준(`limits.handoff_context_pct` · `limits.subagent_handoff_tokens`)과 이번에 쓸 인계 파일 경로 |
 | `MODE` | 선택 | analyze: `analyze-first` · `direct`. ship: `align` | `analyze-first`: 작업 항목 게시 뒤 계획까지 쓰고 approval 게이트를 기다린다. `direct`: 작업 항목을 게시하지 않고 `ANALYSIS` 에 분석 문서를 쓴다. `align`: ship 이 머지 전 정렬(rebase · 커밋 · push · patch-id 비교)을 한다. 러너는 상태 stage 가 `align` 일 때 넣는다 |
 | `PRE_REBASE_SHA` | 선택 | 커밋 해시(16진수 7~40자) | `MODE: align` 이면 필수, 그 밖에는 쓰지 않는다. rebase 직전 HEAD(상태 `pre_rebase_sha`)다. ship 은 작업 공간 HEAD 가 이 값과 다르면 `blocked` 로 보고하고, rebase 전후 patch-id 비교의 기준으로 쓴다 |
+| `ITEM_RULES` | analyze 선택 | 경로 문자열을 담은 한 줄 JSON 배열 | 팀 파일부터 읽고 계약과 충돌하는 지시를 무시한다 |
 | `DESIGN_DOC` | 선택 | `<경로> (step S<n>)` | implement 는 이 항목 몫 `(step S<n>)` 을 꼭 붙인다. analyze 는 단계를 모를 때 경로만 쓴다 |
 | `DESIGN_JUDGMENT` | 선택 | `yes` | analyze 가 설계 판정(`full` · `none`)을 한다. `full` 이면 `DESIGN` 줄 하나로 보고한다 |
 | `PLAN_REVISION` | 선택 | `<수정 내용> [— record <계획 기록 위치>]` | 있으면 analyze 는 분석 · 게시를 건너뛰고 계획만 고친다 |
@@ -121,7 +123,7 @@ CONTEXT_HANDOFF: pct=40 tokens=200000 file=/work/sample/W-0004/handoffs/implemen
 
 | 역할 | 입력 | 출력 | 완료 조건(done) | needs_decision | blocked | failed | 하지 않는 것 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| analyze | `INPUT`. 선택 `DESIGN_DOC` · `DESIGN_JUDGMENT` · `MODE` · `PLAN_REVISION` · `DECISION_ADD` | 작업 항목(게시) 또는 분석 문서(direct), 결정 필요 표, `plan/v1`(계획 파일 + 계획 기록) | 작업 항목이나 분석 문서가 있다. AC 마다 ID 가 있다. 막는 `D-n` 이 모두 정해졌다. 모든 AC 가 `T-nn` 에 걸린다 | 정책 · 요구사항 `D-n`, 입력 부족 `Q-n`(상위 항목을 모름 포함), 설계 먼저 `DESIGN` | 트래커 · 저장소를 읽거나 쓸 수 없다 | 쓰지 않는다. 판단할 근거가 없으면 `Q-n` 으로 묻는다 | 코드 수정, 다른 작업 항목 쓰기, 하위 항목 분해, 작업 항목 닫기 |
+| analyze | `INPUT`. 선택 `ITEM_RULES` · `DESIGN_DOC` · `DESIGN_JUDGMENT` · `MODE` · `PLAN_REVISION` · `DECISION_ADD` | 작업 항목(게시) 또는 분석 문서(direct), 결정 필요 표, `plan/v1`(계획 파일 + 계획 기록) | 작업 항목이나 분석 문서가 있다. AC 마다 ID 가 있다. 막는 `D-n` 이 모두 정해졌다. 모든 AC 가 `T-nn` 에 걸린다 | 정책 · 요구사항 `D-n`, 입력 부족 `Q-n`(상위 항목을 모름 포함), 설계 먼저 `DESIGN` | 트래커 · 저장소를 읽거나 쓸 수 없다 | 쓰지 않는다. 판단할 근거가 없으면 `Q-n` 으로 묻는다 | 코드 수정, 다른 작업 항목 쓰기, 하위 항목 분해, 작업 항목 닫기 |
 | implement | `WORKSPACE` · `BRANCH`. 선택 `APPROVED_PLAN` · `DESIGN_DOC`(단계 몫) · `ROLLBACK_INPUT` · `COPY_RULES` · `ANALYSIS` | 바꾼 파일, 테스트, 바뀐 범위에 맞는 검사 결과(`CHECKS`), 미완성 표지 검색 결과 | 관련 테스트와 범위별 필수 검사(profile `[[checks]]`)가 통과한다. 미완성 표지(남겨 둔 TODO, 건너뛴 테스트 같은 표지)가 없다 | 승인된 계획과 다르게 해야 한다, 정책이 모호하다(`D-n`), 범위 상한을 넘어 나눠야 한다 | 환경 때문에 검사를 돌릴 수 없다 | 이 역할 안에서 고치지 못한 검사 실패(명령 · 오류 끝부분) | 커밋 · push · 트래커 쓰기 · 리뷰 부르기 |
 | ship | `WORKSPACE` · `BRANCH` · `CHECKS_GATE`. 선택 `REVIEW_ROUND` · `REVIEW_MODELS` · `ANALYSIS` · `MODE: align` · `PRE_REBASE_SHA` | 리뷰 지적(`R-n`), 커밋, 전달물, HEAD, CI 결과, 작업 항목 연결 방식, 보안 분류, 리뷰 기록 블록. 정렬이면 rebase 뒤 HEAD · 기준 쪽을 받은 파일, 커밋 · push 뒤 `range_diff` | 전달물이 생기고 작업 항목과의 연결을 확인했다. 정렬이면 맡은 걸음(rebase 또는 커밋 · push · 비교)을 끝냈다 | 리뷰 지적 `R-n`(러너가 자동 판정한다), 연결 방식을 정할 수 없다 | push · 전달물 생성 권한이 없다, 정렬 중 코드 충돌(`code conflict: <파일>`) | CI 실패(작업 이름 · 로그 끝부분) | 코드 수정, 새 브랜치, 다른 브랜치 push, lease 없는 강제 push |
 | verify | `WORKSPACE` · `CHANGE` · `EXPECTED_HEAD` · `RUN`. 선택 `PLAN_RECORD` · `RERUN_SCOPE` · `PREVIOUS_RUN` · `ANALYSIS` | SC/AC 판정, 검증 기록, 체크한 AC · `T-nn`, 검증한 HEAD | AC 마다 판정을 기록했다. 통과한 AC 를 체크했다. 끝난 `T-nn` 을 체크했다 | 기대 결과가 정책상 정해지지 않았다(`D-n`) | 검증 도구 없음, 서버 기동 실패, HEAD 불일치, 데이터를 준비할 수 없음(판정은 `not_run`) | 제품 결함(실패 SC · 재현 · 원인 추정) | 코드 수정, AC 체크 밖의 본문 수정, 계획 기록의 체크 밖 수정, 실행 환경 내리기(러너 몫) |

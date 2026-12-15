@@ -138,7 +138,33 @@ def _frontmatter(data: dict) -> list[str]:
     if source is not None and source not in SOURCES:
         errors.append(f"source {source!r} 는 {sorted(SOURCES)} 밖이다")
     errors += _links(data)
+    errors += local_term_errors(data)
     errors += ledger.validate_drift_fields(data)  # drift 칸(code_*)의 규칙은 ledger/v1 이 정한다
+    return errors
+
+
+def local_term_errors(data: dict) -> list[str]:
+    errors = []
+    names = set()
+    for field in ("local_aliases", "local_id_patterns"):
+        values = as_list(data.get(field))
+        if not isinstance(values, list):
+            errors.append(f"{field} 는 목록이다")
+            continue
+        for i, value in enumerate(values):
+            if not isinstance(value, str) or not value.strip():
+                errors.append(f"{field}[{i}] 는 비어 있지 않은 글이다")
+            elif field == "local_aliases":
+                name, _, meaning = value.partition("=")
+                if (not name or name.strip() != name or not meaning.strip() or name in names
+                        or re.search(r"(?:^|\s)(?:[~/]|[a-zA-Z]:[\\/])", meaning)):
+                    errors.append(f"{field}[{i}] 는 중복 없는 약칭=공개할 뜻으로 쓴다")
+                names.add(name)
+            else:
+                try:
+                    re.compile(value)
+                except (re.error, OverflowError, RecursionError):
+                    errors.append(f"{field}[{i}] 정규식이 올바르지 않다")
     return errors
 
 

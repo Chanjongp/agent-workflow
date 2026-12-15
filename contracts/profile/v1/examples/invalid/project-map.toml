@@ -1,0 +1,6 @@
+# reason: 최초 상태 키는 open 이다
+version = 1
+[tracker.github.project]
+owner = "example"
+number = 1
+map = {todo = "Todo"}

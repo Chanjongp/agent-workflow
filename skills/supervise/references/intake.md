@@ -14,6 +14,7 @@
 | 4 | 역할 정의 · 스킬 | 러너가 띄울 역할 정의가 설치됐는가(runtime/v1 `install_guard`, `aw agents gen` 의 `ROLE_FILES`). `run-item` 과 단계 스킬 폴더가 있는가 | 빠진 것을 보이고 멈춘다 |
 | 5 | 모델 | `aw profile show --json` 의 `models.supervisor` · `efforts.supervisor` 에서 이 런타임에 설정한 값을 세션에 표시된 값과 비교한다. 모델은 `aw context-usage --target self` 의 `MODEL` 에서도 확인할 수 있다 | [계층별 세션 열기](../../../docs/cli.md#계층별-세션-열기)의 `--layer supervisor` 를 안내한다. 사람이 그대로 하라고 하면 진행한다 |
 | 6 | 슬롯 줄 | `aw slots` | 보이기만 한다 |
+| 7 | 게시 설정 | `aw tracker preflight`로 작성 규칙과 보드를 확인한다 | 실패하면 러너 기동 전에 `environment` 게이트를 연다. `WRITE_SCOPE=unknown`이면 쓰기는 아직 확인하지 못했다고 알린다 |
 
 - 메인 체크아웃에서는 읽기만 한다. 감독은 작업 공간을 `paths.worktree_root` 아래에 만들고, 러너는 그 작업 공간에서 뜬다.
 - 프리플라이트 끝에 생존 감시를 한 번 돌리고 감시를 띄운다([health.md](health.md#감시-띄우기)). resume 이면 resume 끝에서 한 번만 한다.

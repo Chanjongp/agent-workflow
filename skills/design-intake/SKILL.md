@@ -78,6 +78,8 @@ profile 키: `paths.work_dir` · `paths.specs_dir` · `paths.adr_dir` · `paths.
 
 ### 5. 검증
 
+약칭이나 내부 리뷰 ID를 썼으면 [명세의 로컬 표기](../../contracts/spec/v1/README.md#frontmatter)에 `local_aliases`와 `local_id_patterns`를 채운다. 뜻은 팀원이 이해할 공개 문장으로 쓴다. 단계 결과와 AC에서 로컬 ID를 인용한 곳은 내용을 풀어 쓴다.
+
 1. `aw validate spec <work_dir>/spec.md` 가 `OK` 를 낼 때까지 초안을 고친다.
 2. 고칠 수 없는 빈 곳은 지어내지 않고 `Q-n` 으로 묻는다.
 

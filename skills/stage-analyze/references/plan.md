@@ -20,7 +20,7 @@
 4. `tasks` 절에 작업 줄을 쓴다. 작업 하나에는 검증할 수 있는 행동 하나를 둔다.
 5. 모든 AC 가 어느 `T-nn` 에 걸렸는지 본다. 걸리지 않은 AC 가 있으면 작업을 더한다. 작업 항목에 없는 AC 를 가리키지 않는다.
 6. `aw tracker pull <항목 ID> --key <ITEM> --out <work_dir>/item-check.md` 로 게시한 본문을 받고, `aw validate plan <work_dir>/plan.md --against <work_dir>/item-check.md` 로 꼴과 AC 대응(모든 AC 가 `T-nn` 에 걸리고, 없는 AC 를 가리키지 않음)을 함께 확인한다. 원격 트래커 본문처럼 frontmatter 가 없는 본문은 `aw validate work-item <파일> --body-only` 로 본문 꼴을 먼저 확인한다.
-7. 게시용 파일을 만든다: 첫 줄 `<!-- aw:plan -->`, 그 아래 `plan.md` 내용, 끝에 안내 한 줄 `구현은 승인 뒤 시작한다. 계획이 바뀌면 이 기록을 고치고 변경 줄을 남긴다.`
+7. 게시용 파일을 만든다: 첫 줄 `<!-- aw:plan -->`, 그 아래 `plan.md` 내용(원격이면 명세 ID 줄을 뺀다), 끝에 안내 한 줄 `구현은 승인 뒤 시작한다. 계획이 바뀌면 이 기록을 고치고 변경 줄을 남긴다.`
 8. `aw tracker comment <항목 ID> <게시용 파일> --key <ITEM> --role analyze` 로 기록 하나를 단다. 출력의 `RECORD=` 가 계획 기록 ID 다.
 9. 보고 `ARTIFACTS` 에 `plan=<work_dir>/plan.md` · `plan_record=<RECORD>` 를 쓴다. 둘이 없으면 러너가 같은 인스턴스에서 빠진 줄을 다시 받는다.
 10. `NEXT_INPUT` 에 `approval — <계획 한 줄 요약> · 위험 <k>건` 을 쓴다. 감독은 이 줄과 `CHECKS` 의 점검표 줄을 approval 카드로 보인다. 작업 공간은 이미 있으므로 이름을 제안하지 않는다.
@@ -33,7 +33,7 @@ approval 게이트에서 사람이 `revise-plan` 을 골랐거나 구현 중 결
 2. `<work_dir>/plan.md` 의 `plan` · `tasks` 를 고친다. `changes` 절 맨 아래에 `- change YYYY-MM-DD: <한 줄>` 을 더한다(날짜는 profile `time.zone` 기준).
 3. `aw validate plan <work_dir>/plan.md --against <작업 항목 본문 사본>` 으로 확인한다(사본은 위 계획 쓰기 6번처럼 받는다).
 4. 계획 기록을 찾는다: 입력의 `record` 값, 없으면 `aw tracker records <항목 ID> --key <ITEM>` 에서 첫 줄이 `<!-- aw:plan -->` 인 기록.
-5. 같은 기록을 고친다: `aw tracker edit-comment <기록 ID> <게시용 파일> --key <ITEM> --role analyze`. 새 기록을 달지 않는다.
+5. 원격 게시본은 명세 ID 줄을 뺀다. 같은 기록을 고친다: `aw tracker edit-comment <기록 ID> <게시용 파일> --key <ITEM> --role analyze`. 새 기록을 달지 않는다.
 6. `NEXT_INPUT` 에 `approval — 계획 수정 반영` 을 쓴다.
 
 ## 결정 추가 (`DECISION_ADD`)

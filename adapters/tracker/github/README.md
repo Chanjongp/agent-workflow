@@ -57,7 +57,7 @@ github 이슈는 frontmatter 가 없다. 같은 필드를 이슈의 구조화 �
 | `edit_comment`(첨부 없음) | `gh api -X PATCH -F body=@<f> repos/<r>/issues/comments/<id>` | `-f body=@<f>` 는 `@<f>` 글자를 그대로 보낸다. `-F` 를 쓴다 |
 | `edit_comment`(첨부 있음) | 거부: `4 attach-edit-unsupported` | gh 로 첨부를 붙여 댓글을 고치는 방법은 `--edit-last` 뿐이다. 내 마지막 댓글인지 확인한 뒤 `--edit-last` 를 부르기 전에 같은 계정이 댓글을 달면 그 댓글을 덮는다. 호출자는 새 기록을 달고 `NOT_DONE` 에 적는다 |
 | `check_ac` · `set_decision` | 래퍼 안에서 원격 본문 받기 → 줄 바꾸기 → 본문 규칙 검사 → 다시 받아 같은지 확인 → `gh issue edit` | 계약의 규칙(빈 칸만 채움, 이미 체크면 거부)을 래퍼가 지킨다. 다시 받은 본문이 다르면 `3 conflict` |
-| `set_status` | 이슈 REST 상태 · 라벨 변경 후 재조회 | 이미 같으면 `MARK=already`, 진행 라벨이 없으면 `MARK=missing` |
+| `set_status` | 이슈 REST 상태와 라벨, 보드 상태를 따로 조회하고 변경 | `MARK`와 `BOARD`, `WARN`을 확인한다 |
 | `create_change` | 원격 ref 대조 후 `POST repos/<r>/pulls` | 키당 한 건이다. 기준 브랜치는 `vcs.base_branch`다 |
 | `link` | 본문 재조회 후 필요한 연결 줄만 추가한다 | `closes`는 `closedByPullRequestsReferences`도 확인한다. `refs`의 `LINKED=yes`는 본문 참조만 뜻한다 |
 | `change_status` | `gh api graphql`로 PR과 마지막 커밋을 읽는다 | HEAD가 다르면 검사 결과는 `unknown`이다 |
@@ -75,6 +75,17 @@ github 이슈는 frontmatter 가 없다. 같은 필드를 이슈의 구조화 �
 - `create_change`는 `relation`에 맞는 연결 줄을 본문에 넣는다. 이슈를 지정하면 기본값은 `closes`다.
 - 작업 항목 없이(direct 경로) 부르면 본문에 연결 낱말을 넣지 않고 `RELATION=none` 을 낸다. 나중에 이슈가 생기면 `link` 로 잇는다([ADR 0009](../../../docs/adr/0009-change-without-work-item.md)).
 - 기준 브랜치가 기본 브랜치가 아닌 PR(쌓인 PR)은 머지돼도 이슈를 닫지 않는다. `link` 로 확인하고, 연결되지 않으면 ship 이 `NEXT_INPUT` 에 "마지막 PR 에서 닫힘 연결 또는 웹에서 수동 연결" 을 적는다.
+
+## 보드와 담당자
+
+[설정 예시](../../../contracts/profile/v1/examples/valid/publish.toml)와 [ADR 0033](../../../docs/adr/0033-tracker-publish-policy.md)을 따른다.
+
+- `aw tracker preflight`는 보드 소유자와 번호, 단일 선택 필드와 옵션 이름을 조회한다. OAuth 범위가 보이면 쓰기 범위도 검사한다. 조회만으로 실제 쓰기 성공을 보장하지 않는다.
+- 이슈를 만들기 전에 지정 가능한 계정을 끝까지 조회한다. `@me`는 실행 계정으로 바꾼다. 빠진 계정은 `assignee-missing`과 수로 알린다. 목록 조회 자체가 실패하면 생성하지 않는다.
+- `spec_labels = false`면 연결 라벨을 읽거나 올리지 않는다. 기존 라벨은 삭제하지 않는다. 상태와 명세에서 연결을 복구한다. 명세를 찾지 못하거나 로컬 표기 목록이 없으면 생성 때 `no-local-terms`를 알린다.
+- [Projects API](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)로 이슈를 추가한 뒤 상태를 따로 쓴다. 필드와 옵션은 이름으로 찾는다. 최초 배치는 빈 상태만 채운다. 누군가 바꾼 값이 있으면 보존한다.
+- 생성 때 `board-partial`이면 이슈를 다시 만들지 않는다. 감독은 `aw tracker show <ID>`로 현재 상태를 먼저 확인한다. 여전히 열려 있고 배치가 빠졌으면 `aw tracker status <ID> open --board-only --key <KEY> --role supervisor`로 보충한다. 생성한 키를 쓴다. L2가 만든 항목의 키는 명세 ID다.
+- 진행 라벨만 바뀌고 보드 쓰기가 실패했으면 같은 번호와 진행 상태로 다시 호출한다. `BOARD=unknown`이면 원격을 확인한다. `BOARD=missing`이면 설정과 기존 옵션을 확인한다. `MARK`만 보고 두 곳이 모두 바뀌었다고 판단하지 않는다. 이슈가 닫힌 뒤에는 원격 종료 사유에 맞는 상태만 동기화한다.
 
 ## 머지 상태 값
 
@@ -134,7 +145,7 @@ github 이슈는 frontmatter 가 없다. 같은 필드를 이슈의 구조화 �
 
 - 분석 요청과 명세 단계에서 이슈를 만든다. 이슈 번호를 `ITEM`, 웹 주소를 `LOCATION`으로 돌려준다.
 
-- 기존 이슈에 분석 기록 · 결정 · AC를 반영하고 `status`로 상태를 바꾼다. 진행 중 표시는 `tracker.in_progress_label`의 기존 라벨만 쓴다. 상태와 쓰기 기록에서 해당 키의 이슈인지 확인한다.
+- 기존 이슈에 분석 기록 · 결정 · AC를 반영하고 `status`로 상태를 바꾼다. 진행 중 표시는 기존 라벨이나 설정한 보드를 쓴다. 상태와 쓰기 기록에서 해당 키의 이슈인지 확인한다.
 - `change-create`로 PR을 만들고 `link`로 연결한다. 작업 키와 브랜치, 로컬과 원격 HEAD를 확인한다. 자동 push를 하지 않는다. 생성 결과를 잃으면 원격 PR부터 확인한다.
 - `pull` · `push`로 PR 본문의 리뷰 블록을 수정하고 `comment`로 리뷰 결과를 게시한다. `records`는 PR 대화 댓글까지 읽는다. PR 쓰기는 `change_ref` 또는 생성 기록으로 소유를 확인한다.
 - `change-status` · `changed-files`는 원격을 읽는다. `health`는 읽지 못한 전달물을 `CHANGE_UNCHECKED`로 알린다.

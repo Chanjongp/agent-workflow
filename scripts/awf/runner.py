@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -149,7 +150,7 @@ def _unique(values):
 
 ORDER = ["ROLE", "ITEM", "STATE", "WORK_DIR", "REPORT", "INPUT", "TITLE", "MODE", "PRE_REBASE_SHA", "ANALYSIS",
          "WORKSPACE", "BRANCH", "CHECKS_GATE", "CHANGE", "EXPECTED_HEAD", "RUN", "APPROVED_PLAN",
-         "DESIGN_DOC", "DESIGN_JUDGMENT", "COPY_RULES", "REVIEW_ROUND", "REVIEW_MODELS", "PLAN_RECORD",
+         "ITEM_RULES", "DESIGN_DOC", "DESIGN_JUDGMENT", "COPY_RULES", "REVIEW_ROUND", "REVIEW_MODELS", "PLAN_RECORD",
          "RERUN_SCOPE", "PREVIOUS_RUN", "PLAN_REVISION", "ROLLBACK_INPUT", "DECISIONS_ANSWERED",
          "DECISION_ADD", "RESUME_FROM", "CONTEXT_HANDOFF"]
 DEFAULT_REVIEW_MODELS = "first deep / delta standard"
@@ -200,6 +201,8 @@ def build_role_input(prof: dict, key: str, role: str, extras: list[tuple[str, st
     put("BRANCH", data.get("branch"))
     if role == "analyze":
         put("INPUT", data.get("item_id") or data.get("request_file"))
+        if prof["paths"].get("authoring_rules"):
+            put("ITEM_RULES", json.dumps(prof["paths"]["authoring_rules"], ensure_ascii=False))
         if direct:
             put("MODE", "direct")
     elif role == "implement":
@@ -271,6 +274,13 @@ def _apply_artifacts(d: dict, rep: Report, align: bool = False) -> None:
             d["item_id"] = a["item"]
         if a.get("title") and not d.get("item_title"):
             d["item_title"] = a["title"]
+        name = Path(a.get("design_doc", "")).name
+        match = re.match(r"^(SPEC-[0-9]{4})(?:-|\.md$)", name)
+        ref = a.get("spec_ref") or (match[1] if match else "")
+        if re.fullmatch(r"SPEC-[0-9]{4}", ref):
+            d["spec_ref"] = ref
+            if re.fullmatch(r"S[1-9][0-9]*", a.get("step", "")):
+                d["step"] = a["step"]
         if a.get("plan_record"):
             d["plan_ref"] = a["plan_record"]
     for k in ("workspace", "branch"):

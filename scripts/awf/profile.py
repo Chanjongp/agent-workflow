@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import string
 import subprocess
 import tomllib
@@ -32,6 +33,7 @@ DEFAULTS: dict = {
     "version": 1,
     "project": {"name": ""},
     "paths": {
+        "authoring_rules": [],
         "knowledge_dir": "~/notes/{project}",
         "work_dir": "~/work/{project}/{slug}",
         "state_dir": "~/.local/state/{tool}/{project}",
@@ -40,7 +42,8 @@ DEFAULTS: dict = {
         "cir_dir": "{knowledge_dir}/cir",
         "worktree_root": "~/work/{project}/_worktrees",
     },
-    "tracker": {"kind": "local", "hierarchy": ["feature", "task"]},
+    "tracker": {"kind": "local", "hierarchy": ["feature", "task"],
+                "public_forbidden": [], "public_allow": [], "github": {"assignees": [], "spec_labels": True}},
     "orchestrator": {"kind": "inline"},
     "runtime": {"targets": ["claude-code"], "layers": {}},
     "stages": {"list": ["analyze", "implement", "ship", "verify"]},
@@ -112,6 +115,13 @@ def check(raw: dict) -> list[str]:
     errors = validate(raw, schema())
     if raw.get("version") != 1:
         errors.append("$.version: profile/v1 은 version = 1 이어야 한다")
+    if not errors:
+        for key in ("public_forbidden", "public_allow"):
+            for i, pattern in enumerate(raw.get("tracker", {}).get(key, [])):
+                try:
+                    re.compile(pattern)
+                except (re.error, OverflowError, RecursionError):
+                    errors.append(f"$.tracker.{key}[{i}]: 정규식이 올바르지 않다")
     runtime = raw.get("runtime", {})
     if isinstance(runtime, dict):
         targets = runtime.get("targets", DEFAULTS["runtime"]["targets"])
@@ -211,7 +221,13 @@ def check_local(raw: dict) -> list[str]:
 
 def apply_local(raw: dict, local_raw: dict) -> dict:
     """팀 profile 위에 개인 덮어쓰기를 합친다. LOCAL_SECTIONS 밖의 키는 버린다."""
-    return _merge(raw, {k: v for k, v in local_raw.items() if k in LOCAL_SECTIONS})
+    merged = _merge(raw, {k: v for k, v in local_raw.items() if k in LOCAL_SECTIONS})
+    team, local = raw.get("paths"), local_raw.get("paths")
+    if isinstance(team, dict) and isinstance(local, dict) and "authoring_rules" in local:
+        first, more = team.get("authoring_rules", []), local["authoring_rules"]
+        if isinstance(first, list) and isinstance(more, list):
+            merged["paths"]["authoring_rules"] = first + more
+    return merged
 
 
 def read_local(path: Path) -> dict:
@@ -257,6 +273,13 @@ def expand_paths(prof: dict, *, slug: str = "_") -> dict:
     values["knowledge_dir"] = paths["knowledge_dir"]
     for key in ("specs_dir", "adr_dir", "cir_dir"):
         paths[key] = str(Path(paths[key].format(**values)).expanduser())
+    root = Path(prof.get("_project_root", "."))
+    try:
+        paths["authoring_rules"] = list(dict.fromkeys(
+            str((root / Path(name.format(**values)).expanduser()).absolute())
+            for name in paths.get("authoring_rules", [])))
+    except (KeyError, RuntimeError, ValueError, IndexError, AttributeError) as exc:
+        raise ProfileError("작성 규칙 경로의 홈과 자리표시자를 확인한다") from exc
     return paths
 
 

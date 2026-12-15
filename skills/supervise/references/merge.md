@@ -97,6 +97,8 @@
 
 ## 머지 확인 뒤 정리
 
+보드를 설정했으면 작업 항목을 `aw tracker show <ID>`로 다시 읽는다. 이미 `done`이나 `closed`이면 `aw tracker status <ID> <확인한 상태> --board-only --key <KEY> --role supervisor`로 보드를 맞춘다. 열려 있는 항목은 닫지 않는다. `WARN`은 기록하고 사람에게 알린다.
+
 러너의 `DONE merged` · `DONE closed` 를 받으면 다음 Task 를 만들지 않고, 묻지 않고 정리한다.
 
 1. 그 항목의 Task 를 모두 닫고, 끝난 워커를 모두 놓는다(`aw task release <worker>`). 근거: 워커가 남아 있으면 정리 도구가 그 작업 공간을 지우지 못하는 것으로 남긴다.

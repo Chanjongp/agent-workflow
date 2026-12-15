@@ -25,7 +25,8 @@
         "specs_dir": {"$ref": "#/$defs/str"},
         "adr_dir": {"$ref": "#/$defs/str"},
         "cir_dir": {"$ref": "#/$defs/str"},
-        "worktree_root": {"$ref": "#/$defs/str"}
+        "worktree_root": {"$ref": "#/$defs/str"},
+        "authoring_rules": {"$ref": "#/$defs/strlist"}
       }
     },
     "tracker": {
@@ -35,6 +36,32 @@
         "hierarchy": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}},
         "items_dir": {"$ref": "#/$defs/str"},
         "repo": {"$ref": "#/$defs/str"},
+        "public_forbidden": {"$ref": "#/$defs/strlist"},
+        "public_allow": {"$ref": "#/$defs/strlist"},
+        "github": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "spec_labels": {"type": "boolean"},
+            "assignees": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^(@me|[A-Za-z0-9][A-Za-z0-9-]*)$"}},
+            "project": {
+              "type": "object", "additionalProperties": false, "required": ["owner", "number", "map"],
+              "properties": {
+                "owner": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"},
+                "number": {"type": "integer", "minimum": 1},
+                "field": {"type": "string", "pattern": "\\S"},
+                "map": {
+                  "type": "object", "additionalProperties": false, "required": ["open"],
+                  "properties": {
+                    "open": {"type": "string", "pattern": "\\S"},
+                    "in_progress": {"type": "string", "pattern": "\\S"},
+                    "done": {"type": "string", "pattern": "\\S"},
+                    "closed": {"type": "string", "pattern": "\\S"}
+                  }
+                }
+              }
+            }
+          }
+        },
         "in_progress_label": {"type": "string", "minLength": 1, "pattern": "\\S"}
       }
     },

@@ -37,7 +37,7 @@
 | --- | --- | --- |
 | `0` | 허용 · 성공 | |
 | `1` | 원천 오류: 트래커를 읽거나 쓰지 못했다(인증 · 네트워크 · 응답 꼴) | `ERROR=source` |
-| `2` | 사용 오류: 입력이 빠졌거나, 없는 ID 거나, 받은 원본이 없다 | `ERROR=not-found` · `not-pulled` |
+| `2` | 사용 오류: 입력이 빠졌거나, 없는 ID 거나, 받은 원본이 없다 | `ERROR=not-found` · `not-pulled` · `invalid-item` · `public-leak` |
 | `3` | 충돌: 받은 뒤 원격이 바뀌었다. 또는 대상 상태가 기대와 다르다 | `ERROR=conflict` · `decided` · `head-moved` |
 | `4` | 범위 위반: 허용하지 않은 변경 · 대상이다 | `ERROR=body-guard` · `not-own-record` · `item-exists` |
 | `5` | 일부 실패: 본문은 바뀌었고 첨부 일부가 올라가지 않았다 | `ERROR=attach-partial` · `MISSING=<파일 목록>` |
@@ -96,6 +96,15 @@ work-item/v1 frontmatter 필드(`id` · `kind` · `title` · `status` · `parent
 ### 첨부
 
 `attachments` 의 값 꼴은 `<작업 폴더 기준 상대 경로>#<대체 글>` 이다. 본문이 같은 상대 경로를 그림으로 가리키면(`![대체 글](./sc01.png)`) 어댑터가 그 참조를 올린 위치로 바꾼다. 가리키지 않은 첨부는 본문 끝에 더한다.
+
+## 원격 게시
+
+- `preflight`는 작성 규칙 파일과 설정한 보드의 조회 가능 여부를 확인한다. `create --dry-run`은 생성 입력을 검사해 제목과 라벨을 적용한 `meta`, `body`, `warnings`를 JSON으로 돌려준다. 이때 원격 요청과 쓰기 기록은 없다.
+- 제목, 본문, 직접 넘긴 라벨, 첨부 파일 이름과 대체 글은 보내기 전에 검사한다. 새 글 전체와 기존 글에서 추가하거나 바꾼 줄을 검사한다. 본문 가드와 충돌 검사는 그대로 적용한다. 변경 없는 사람 줄과 체크만 바꾼 문장은 보존한다.
+- 개인정보, 지식 저장소 경로, 명세 ID, 홈과 작업 경로, 명세의 로컬 표기와 프로젝트 금지 표현을 확인한다. 자동 생성한 연결 라벨에만 명세 ID를 허용한다. 이미지 자체는 판독하지 않는다.
+- 위반하면 쓰지 않고 종료 2로 `ERROR=public-leak`과 `FIELD`, `LINE`, `RULE`을 돌려준다. 일치한 원문은 출력하지 않는다. 원문을 그대로 재시도하지 않는다. 계약에 맞게 고칠 수 없으면 보고한다.
+- 생성 때 명세가 연결되면 쓰기 기록에 선택 필드 `spec_ref`와 `step`을 남길 수 있다. 러너가 상태를 쓰기 전 같은 키로 계획을 게시할 때도 같은 규칙을 적용한다.
+- 생성 직후에만 어댑터가 초기 보드 값을 채운다. 뒤에는 감독이 `set_status`를 쓴다. 보드 실패는 생성한 항목의 번호와 `WARN=board-partial`로 알린다. 감독이 `status --board-only`를 쓰면 현재 이슈 상태가 입력과 다를 때 충돌로 멈추고, 같을 때만 보드를 보충한다. 상태 변경에서는 `MARK`와 함께 `ISSUE`, `BOARD`, `WARN`을 확인한다. 여러 경고는 가운데점으로 잇는다. [GitHub 복구 절차](../../../adapters/tracker/github/README.md#보드와-담당자)를 따른다.
 
 ## 연산
 
@@ -156,7 +165,7 @@ work-item/v1 frontmatter 필드(`id` · `kind` · `title` · `status` · `parent
 | `push_body` · `pull_body` | 항목 · 전달물 파일의 frontmatter 아래 본문. 갱신 표지는 파일 내용 해시 | 대응. 갱신 표지는 원격 본문 해시(이슈 갱신 시각은 댓글에도 바뀐다) |
 | `comment` · `edit_comment` · `list_records` | `<state_dir>/tracker/records/REC-NNNN.md` | 대응. 첨부를 추가할 때는 새 기록을 단다 |
 | `check_ac` · `set_decision` | 받기 → 바꾸기 → 밀기를 한 잠금 안에서 한다 | 쓰기 래퍼 안에서 받기 → 바꾸기 → 밀기 |
-| `set_status` | 항목 frontmatter `status` | 기존 진행 라벨과 이슈 상태 |
+| `set_status` | 항목 frontmatter `status` | 기존 진행 라벨과 이슈 상태, 설정한 보드 값 |
 | `create_change` · `link` | `<state_dir>/tracker/changes/C-NNNN.md` | 대응. 연결은 본문의 연결 낱말로 한다 |
 | `change_status` · `changed_files` | 로컬 git 으로 계산한다 | 대응. 바뀐 파일은 페이지를 끝까지 읽는다 |
 | `merge` | 로컬 git 으로 기준 브랜치를 옮긴다 | 미지원. 사람이 머지한 뒤 상태를 읽는다 |
@@ -166,7 +175,7 @@ work-item/v1 frontmatter 필드(`id` · `kind` · `title` · `status` · `parent
 1. **쓰기는 이 연산으로만**: 역할 · 러너 · 감독은 트래커를 이 연산으로만 쓴다. 트래커 명령으로 바로 쓰는 것은 guard-policy/v1 `tracker.write_direct` 로 막힌다. 래퍼가 거부하면 우회하지 않고 보고한다.
 2. **사람 줄 보존**: 본문은 표식 블록(`<!-- aw:begin:<name> -->` ~ `<!-- aw:end:<name> -->`) 안만 에이전트가 자유롭게 고친다. 블록 밖은 AC 체크와 결정 칸 채우기, `D-n` 행 추가만 한다. 블록 이름: 작업 항목은 `ac` · `verify` · `decisions`, 전달물은 `review` · `test`.
 3. **키당 한도**: 한 키는 작업 항목 하나(analyze), 전달물 하나(ship)를 만든다. 전달물은 작업 항목이 없어도 상태 키로 센다. 기록은 몇 개든 단다. 다른 키의 항목 · 전달물에 쓰지 않는다.
-4. **하지 않는 쓰기**: 역할은 하위 항목 분해(L2 만), 라벨 · 상태 바꾸기(감독의 `set_status` 만), 닫기 · 다시 열기, 머지를 하지 않는다. 필요하면 `needs_decision` 으로 돌려준다.
+4. **하지 않는 쓰기**: 역할은 하위 항목 분해(L2 만), 기존 라벨 · 상태 바꾸기(감독의 `set_status` 만), 닫기 · 다시 열기, 머지를 하지 않는다. 필요하면 `needs_decision` 으로 돌려준다.
 5. **결정은 표 칸으로**: 결정을 기록할 때 기록(댓글)을 새로 달지 않고 `set_decision` 으로 결정 표 칸을 채운다. 이미 적힌 칸은 바꾸지 않는다.
 6. **첨부 뒤 다시 받기**: 첨부를 올리면 트래커가 본문의 참조를 바꾼다. 래퍼는 원격 본문을 다시 받아 다음 비교 기준으로 삼는다. 올리지 못한 로컬 참조가 본문에 남으면 `5` 와 `MISSING` 을 낸다.
 7. **목록은 끝까지**: 목록을 돌려주는 읽기는 트래커가 나눠 주는 페이지를 끝까지 읽는다.
