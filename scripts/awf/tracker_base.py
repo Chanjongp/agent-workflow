@@ -169,9 +169,11 @@ class TrackerBase:
                 continue
         return out
 
-    def _journal_add(self, key: str, role: str, op: str, target: str, rid: str, location: str | None = None) -> None:
+    def _journal_add(self, key: str, role: str, op: str, target: str, rid: str, location: str | None = None,
+                     **metadata) -> None:
         line = {"time": fsutil.now_iso(), "key": key, "role": role, "op": op, "target": target, "id": rid,
                 "location": location if location is not None else self.location(rid)}
+        line.update(metadata)
         fsutil.append_line(self.journal_dir / f"{key}.jsonl", json.dumps(line, ensure_ascii=False))
 
     def _journal_has(self, key: str, op: str, rid: str | None = None) -> list[str]:
@@ -202,6 +204,31 @@ class TrackerBase:
             raise TrackerError(4, "not-allowed", reason)
         if op == "merge" and role == "supervisor" and not (self.prof.get("auto_merge") or {}).get("enabled"):
             raise TrackerError(4, "not-allowed", "감독의 merge 는 auto_merge.enabled 일 때만 된다")
+
+    def preflight(self) -> dict:
+        from . import publish
+        publish.rules(self.prof)
+        return {"BOARD": "disabled"}
+
+    def _check_public(self, key: str, *, ref=None, item=None, **post) -> list[str]:
+        from . import publish
+        st = self.state(key)
+        ref = ref or st.get("spec_ref")
+        if not ref:
+            item = item or st.get("item_id")
+            for row in reversed(self.journal(key)):
+                if row.get("op") == "create_item" and (not item or str(item) == row["id"]):
+                    ref = row.get("spec_ref")
+                    break
+        if not ref and item:
+            ref = publish.local_link(self.prof, str(item)).get("spec_ref")
+        data = publish.terms(self.prof, ref)
+        publish.Policy(self.prof, data, st.get("work_dir")).check_post(**post)
+        return ["no-local-terms"] if ref and not (data.get("local_aliases") or data.get("local_id_patterns")) else []
+
+    def preview_item(self, *, key, role, kind, title, body, attachments=None, base_dir=None, **fields):
+        meta = self._prepare_item(key, role, kind, title, body, **fields)
+        return {"meta": meta, "body": body, "warnings": []}
 
     def _prepare_item(self, key: str, role: str, kind: str, title: str, body: str, **fields) -> dict:
         """두 트래커가 게시 전에 같은 권한과 work-item/v1 형식을 검사한다."""

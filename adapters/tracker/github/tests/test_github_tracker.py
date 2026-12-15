@@ -105,6 +105,207 @@ class GithubTrackerTestBase(unittest.TestCase):
         return cm.exception
 
 
+class PublishTest(GithubTrackerTestBase):
+    def setUp(self):
+        super().setUp()
+        self.prof["paths"]["specs_dir"] = str(self.repo / "knowledge")
+        self.spec = self.repo / "knowledge/SPEC-0001-todo.md"
+        self.spec.parent.mkdir()
+        from test_decompose import SPEC_3
+        self.spec.write_text(SPEC_3.replace("SPEC-0000", "SPEC-0001").replace(
+            "domain: tasks", "domain: tasks\nlocal_aliases:\n  - UI_DIR=화면 폴더\n"
+            "local_id_patterns:\n  - 지적 K[0-9]+").replace("사용자는 마감을", "사용자는 UI_DIR에서 마감을"))
+        self.args = dict(key="new-todo", role="analyze", kind="task", title="완료 문구", body=BODY,
+                         spec_ref="SPEC-0001", step="S1")
+        self.config = self.prof["tracker"]["github"]
+
+    def board(self, **fake):
+        self.config["project"] = {"owner": "o", "number": 1, "map": {"open": "Todo", "in_progress": "Doing",
+                                                                      "done": "Done", "closed": "Cancelled"}}
+        self.write_fake({**self.fake(), **fake})
+        self.t = open_tracker(self.prof)
+
+    def test_preview_and_rules(self):
+        self.profile_path.write_text(self.profile_path.read_text().replace(
+            "[paths]", '[paths]\nauthoring_rules = ["team.md"]'))
+        self.profile_path.with_name("profile.local.toml").write_text('[paths]\nauthoring_rules = ["my rules.md"]')
+        draft = self.repo / "draft.md"
+        draft.write_text(BODY)
+        args = ("create", "--key", "new-test", "--kind", "task", "--title", "버튼 문구", "--body", str(draft))
+        self.assertIn("authoring-rules", self.aw(*args).stdout)
+        (self.repo / "team.md").write_text("aw-title-prefix: [화면]")
+        (self.repo / "my rules.md").write_text("aw-title-prefix: [개인]\naw-labels: ui")
+        preview = json.loads(self.aw(*args, "--dry-run").stdout)
+        self.assertEqual(preview["meta"]["title"], "[화면] 버튼 문구")
+        self.assertEqual(preview["meta"]["labels"], ["ui"])
+        self.assertFalse(self.fake().get("calls"))
+        self.assertFalse(self.journal("new-test"))
+        self.write_fake({**self.fake(), "labels": ["ui"]})
+        self.assertEqual(self.aw(*args).returncode, 0)
+        self.assertEqual(self.fake()["issues"]["44"]["title"], preview["meta"]["title"])
+        self.assertEqual(self.fake()["issues"]["44"]["labels"], [{"name": "ui"}])
+
+    def test_block_all_fields_before_writes(self):
+        self.prof["tracker"].update(public_forbidden=["내부[0-9]+"], public_allow=["내부1", ".*SPEC.*"])
+        for field, value in [("title", "UI_DIR"), ("body", BODY + "\n지적 K3"), ("labels", ["내부2"]),
+                             ("attachments", ["UI_DIR.png#그림"]), ("attachments", ["safe.png#지적 K4"]),
+                             ("body", BODY + "\nSPEC-0001"), ("title", str(self.repo / "knowledge/file")),
+                             ("body", BODY + "\n/tmp/cache")]:
+            exc = self.assertTrackerError(2, "public-leak", self.t.create_item, **{**self.args, field: value})
+            self.assertNotIn(str(value), str(exc.extra))
+        self.assertFalse(self.fake().get("calls"))
+        self.assertFalse(self.journal("new-todo"))
+        self.assertEqual(self.t.preview_item(**{**self.args, "title": "내부1"})["warnings"], [])
+
+    def test_no_leak_in_error(self):
+        path = self.repo / "draft.md"
+        path.write_text(BODY + "\n/private/example/hidden")
+        result = self.aw("create", "--key", "new-todo", "--kind", "task", "--title", "문구", "--body", str(path))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("RULE=system-path", result.stdout)
+        self.assertNotIn("hidden", result.stdout + result.stderr)
+
+    def test_remote_label_and_verification_paths(self):
+        kw = dict(key="42", role="verify", rid="42")
+        self.assertTrackerError(2, "public-leak", self.t.comment, **kw, body="지적 K2")
+        self.assertTrackerError(2, "public-leak", self.t.comment, **kw, body="결과", attachments=["a.png#UI_DIR"])
+        self.assertTrackerError(2, "public-leak", self.t.comment, **kw, body="결과", attachments=["../a.png"])
+        self.assertFalse(self.fake()["comments"])
+        self.assertFalse(self.journal())
+        before = self.remote_body().replace("AC-01", "AC-01 UI_DIR", 1)
+        self.set_remote_body(before)
+        self.t.check_ac(key="42", role="verify", item="42", ids=["AC-01"])
+        self.assertIn("UI_DIR", self.remote_body())
+
+    def test_records_and_change(self):
+        self.set_state("42", item_id="42", spec_ref="SPEC-0001")
+        call = dict(key="42", role="analyze")
+        self.assertTrackerError(2, "public-leak", self.t.comment, **call, rid="42", body="지적 K2")
+        self.assertTrackerError(2, "public-leak", self.t.set_decision, **call, item="42",
+                                qid="D-1", answer="UI_DIR", source="결정")
+        self.assertTrackerError(2, "public-leak", self.t.create_change, key="42", role="ship",
+                                item=None, title="지적 K4", branch="a", body="공개")
+        self.assertTrackerError(2, "public-leak", self.t.create_change, key="42", role="ship",
+                                item="42", title="문구", branch="a", body="지적 K4")
+        rec = self.t.comment(**call, rid="42", body=PLAN)["RECORD"]
+        self.assertTrackerError(2, "public-leak", self.t.edit_comment, **call, record=rec, body=PLAN + "UI_DIR")
+        self.assertEqual(self.fake()["comments"][rec]["body"], PLAN)
+        self.assertEqual(len(self.journal()), 1)
+
+    def test_only_edited_lines(self):
+        self.set_remote_body("기존 SPEC-0001\n" + BODY)
+        self.t.pull_body(key="42", rid="42")
+        before = self.remote_body()
+        kw = dict(key="42", role="analyze", rid="42")
+        self.assertTrackerError(2, "public-leak", self.t.push_body, **kw,
+                                body=before + NEW_BLOCK.replace("버튼", "SPEC-0001"))
+        self.assertEqual(self.remote_body(), before)
+        self.t.push_body(**kw, body=before + NEW_BLOCK)
+        self.assertTrue(self.remote_body().startswith(before))
+
+    def test_without_labels_resolves_new_key_and_pre_report_comments(self):
+        self.config["spec_labels"] = False
+        self.write_fake({**self.fake(), "labels": ["spec:SPEC-0001", "step:S1"]})
+        self.t.create_item(**self.args, labels=["step:S1"])
+        self.assertFalse(self.fake()["issues"]["44"]["labels"])
+        self.assertTrackerError(2, "public-leak", self.t.comment, key="new-todo", role="analyze",
+                                rid="44", body="지적 K2")
+        self.set_state("new-todo", item_id="44", spec_ref="SPEC-0001", step="S1")
+        self.assertEqual(self.t.get_item("44")["step"], "S1")
+        self.set_state("new-other", item_id="44", spec_ref="SPEC-0002")
+        self.assertTrackerError(3, "spec-conflict", self.t.get_item, "44")
+
+    def test_decompose_all_before_first_write(self):
+        from awf import decompose
+        rule = self.repo / "team.md"
+        rule.write_text("aw-title-prefix: [작업]\naw-labels: ui")
+        self.prof["paths"]["authoring_rules"] = [str(rule)]
+        self.config["spec_labels"] = False
+        self.prof["tracker"]["public_forbidden"] = ["알림을 끈다"]
+        for dry in (True, False):
+            self.assertTrackerError(2, "public-leak", decompose.decompose, self.prof, "SPEC-0001", dry_run=dry)
+        self.assertFalse(self.fake().get("calls"))
+        self.prof["tracker"]["public_forbidden"] = []
+        preview = decompose.decompose(self.prof, "SPEC-0001", dry_run=True)
+        for meta, body in preview["items"]:
+            self.assertIn("화면 폴더", body)
+            self.assertTrue(meta["title"].startswith("[작업]"))
+            self.assertEqual(meta["labels"], ["ui"])
+        decompose.decompose(self.prof, "SPEC-0001")
+        self.assertEqual(self.t.get_item("44")["spec_ref"], "SPEC-0001")
+        self.assertEqual(self.t.get_item("45")["step"], "S1")
+
+    def test_preflight(self):
+        self.board(scope="read:project")
+        self.assertTrackerError(1, "board-scope", self.t.preflight)
+        self.board(scope="repo, project")
+        self.assertEqual(self.t.preflight()["BOARD"], "readable")
+        self.config["project"]["map"]["open"] = "unknown"
+        self.assertTrackerError(2, "board-option", self.t.preflight)
+        self.board(board_denied=True)
+        self.assertTrackerError(1, "board", self.t.preflight)
+        self.assertNotIn("board", self.fake())
+
+    def test_assignment_with_partial_board_and_missing_label(self):
+        self.config["assignees"] = ["@me", "missing"]
+        self.board(fail_add=True)
+        result = self.t.create_item(**self.args)
+        self.assertEqual(result["ITEM"], "44")
+        self.assertEqual(self.fake()["issues"]["44"]["assignees"], ["me"])
+        for warning in ("assignee-missing", "board-partial", "kind:task"):
+            self.assertIn(warning, result["WARN"])
+        self.write_fake({**self.fake(), "fail_add": False})
+        kw = dict(key="new-todo", role="supervisor", item="44", status="open")
+        self.assertEqual(self.t.sync_board(**kw)["BOARD"], "set")
+        self.assertEqual(self.fake()["board"]["44"], "opt-Todo")
+        self.assertEqual(self.t.sync_board(**kw)["MARK"], "already")
+        self.assertTrackerError(4, "not-allowed", self.t.sync_board, **{**kw, "role": "analyze"})
+        st = self.fake()
+        st["issues"]["44"]["state"] = "closed"
+        self.write_fake(st)
+        self.assertTrackerError(3, "conflict", self.t.sync_board, **kw)
+        self.assertEqual(self.fake()["issues"]["44"]["state"], "closed")
+        self.assertEqual(self.t.sync_board(**{**kw, "status": "done"})["MARK"], "set")
+
+    def test_resume_after_add_does_not_reset_manual_value(self):
+        self.board(fail_status=True)
+        args = {**self.args, "role": "planner", "key": "SPEC-0001"}
+        self.assertIn("board-partial", self.t.create_item(**args)["WARN"])
+        self.assertEqual(self.fake()["board"], {"44": None})
+        self.write_fake({**self.fake(), "fail_status": False, "board": {"44": "opt-Doing"}})
+        self.assertEqual(self.t.create_item(**args)["ITEM"], "44")
+        st = self.fake()
+        self.assertEqual(st["board"]["44"], "opt-Doing")
+        self.assertEqual(sum(c[:2] == ["issue", "create"] for c in st["calls"]), 1)
+        self.assertEqual(sum("addProjectV2ItemById" in str(c) for c in st["calls"]), 1)
+
+    def test_retry_only_field_when_already_added(self):
+        self.board(fail_status=True)
+        self.t.create_item(**self.args)
+        self.write_fake({**self.fake(), "fail_status": False})
+        result = self.t.sync_board(key="new-todo", item="44", role="supervisor", status="open")
+        self.assertEqual(result["MARK"], "set")
+        st = self.fake()
+        self.assertEqual(st["board"]["44"], "opt-Todo")
+        self.assertEqual(sum("addProjectV2ItemById" in str(c) for c in st["calls"]), 1)
+        self.assertEqual(sum(c[:2] == ["issue", "create"] for c in st["calls"]), 1)
+
+    def test_board_only_and_label_retry(self):
+        self.board()
+        kw = dict(key="42", role="supervisor", item="42", status="in_progress")
+        self.assertEqual(self.t.set_status(**kw)["MARK"], "set")
+        self.assertEqual(self.t.set_status(**kw)["MARK"], "already")
+        self.assertEqual(self.t.get_item("42")["status"], "in_progress")
+        self.prof["tracker"]["in_progress_label"] = "working"
+        self.write_fake({**self.fake(), "board": {"42": "opt-Todo"}, "fail_status": True})
+        self.assertEqual(self.t.set_status(**kw)["WARN"], "board-partial")
+        self.write_fake({**self.fake(), "fail_status": False})
+        self.assertEqual(self.t.set_status(**kw)["ISSUE"], "already")
+        self.assertEqual(self.fake()["board"]["42"], "opt-Doing")
+        self.assertEqual(self.t.set_status(**{**kw, "status": "done"})["BOARD"], "set")
+        self.assertEqual(self.fake()["board"]["42"], "opt-Done")
+
+
 class CreateTest(GithubTrackerTestBase):
     def create(self, **kw):
         args = dict(key="new-todo", role="analyze", kind="task", title="완료 버튼 문구", body=BODY)
@@ -119,7 +320,8 @@ class CreateTest(GithubTrackerTestBase):
                           spec_ref="SPEC-0001", step="S2", route="standard")
         self.assertEqual(out["ITEM"], "44")
         self.assertEqual(out["LOCATION"], "https://github.com/o/r/issues/44")
-        self.assertEqual(out["WARN"], "생략한 라벨 unknown")
+        self.assertIn("생략한 라벨 unknown", out["WARN"])
+        self.assertIn("no-local-terms", out["WARN"])
         item = self.t.get_item("44")
         self.assertEqual(item["body"], BODY)
         self.assertEqual((item["parent"], item["depends_on"]), ("42", ["42"]))

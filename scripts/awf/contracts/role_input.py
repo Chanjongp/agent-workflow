@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 from ._common import AC_ID, kv_lines, pii_errors
@@ -22,7 +23,7 @@ ROLE_REQUIRED = {
     "verify": ["WORKSPACE", "CHANGE", "EXPECTED_HEAD", "RUN"],
 }
 ROLE_OPTIONAL = {
-    "analyze": ["WORKSPACE", "MODE", "DESIGN_DOC", "DESIGN_JUDGMENT", "PLAN_REVISION", "DECISION_ADD"],
+    "analyze": ["ITEM_RULES", "WORKSPACE", "MODE", "DESIGN_DOC", "DESIGN_JUDGMENT", "PLAN_REVISION", "DECISION_ADD"],
     "implement": ["APPROVED_PLAN", "DESIGN_DOC", "ROLLBACK_INPUT", "COPY_RULES"],
     "ship": ["MODE", "PRE_REBASE_SHA", "REVIEW_ROUND", "REVIEW_MODELS"],
     "verify": ["BRANCH", "PLAN_RECORD", "RERUN_SCOPE", "PREVIOUS_RUN"],
@@ -136,6 +137,13 @@ def _values(data: dict, role: str) -> list[str]:
     if "DESIGN_JUDGMENT" in data and get("DESIGN_JUDGMENT")[0] != "yes":
         errors.append("DESIGN_JUDGMENT 값은 yes 하나다")
 
+    if "ITEM_RULES" in data:
+        try:
+            paths = json.loads(get("ITEM_RULES")[0])
+        except ValueError:
+            paths = None
+        if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p.strip() for p in paths):
+            errors.append("ITEM_RULES 는 경로를 담은 JSON 배열이다")
     design_doc = get("DESIGN_DOC")[0]
     if design_doc:
         m = DESIGN_DOC_RE.match(design_doc)

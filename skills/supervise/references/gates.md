@@ -108,7 +108,7 @@ Orca 보드의 YES, 사유를 적은 NO, 직접 답한 OTHERS는 현재 Run의 �
 ### approval
 
 - `approve`
-  1. `aw tracker status <ID> in_progress --role supervisor` 로 작업 항목을 진행 중으로 바꾼다. 트래커가 그 상태를 나타내지 못하면 표시하지 못했다고 알린다. 라벨 · 보드 설정을 새로 만들지 않는다. 그것은 저장소 전체에 보이는 변경이라 사람이 정한다.
+  1. `aw tracker status <ID> in_progress --key <KEY> --role supervisor` 로 작업 항목을 진행 중으로 바꾼다. 트래커가 그 상태를 나타내지 못하면 표시하지 못했다고 알린다. `BOARD`와 `WARN`도 확인한다. 일부 실패면 [기존 번호로 보충](../../../adapters/tracker/github/README.md#보드와-담당자)한다. 라벨 · 보드 설정을 새로 만들지 않는다. 그것은 저장소 전체에 보이는 변경이라 사람이 정한다.
   2. 결과를 한 줄 알린다.
   3. approval Task 를 `completed` · `done` 으로 닫는다.
   4. 실행 러너(`run` Task, `ROUTE: standard`, `APPROVED_PLAN`)를 판단 슬롯과 관계없이 띄운다. 추가 확인을 묻지 않는다. 근거: 계획 승인이 곧 실행 승인이다. 같은 승인을 두 번 묻지 않는다.

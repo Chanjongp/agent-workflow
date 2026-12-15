@@ -1,0 +1,4 @@
+# reason: 정규식이 닫히지 않았다
+version = 1
+[tracker]
+public_forbidden = ["["]

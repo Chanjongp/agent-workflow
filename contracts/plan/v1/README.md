@@ -65,7 +65,7 @@
 
 1. 모든 작업 항목 AC 는 적어도 한 `T-nn` 에 걸린다. `T-nn` 은 작업 항목에 없는 AC 를 가리키지 않는다. 파일 하나로는 작업 항목의 AC 를 모르므로 이 검사는 `validate_against(plan_text, work_item_text)` 가 한다.
 2. 작업 하나에는 주된 행동 하나를 둔다. 작업은 검증할 수 있는 단위로 나눈다.
-3. 계획에 명세 경로를 쓰지 않는다. implement 는 명세를 `role-input` 의 `DESIGN_DOC` 로 받는다. 명세 ID 는 써도 된다.
+3. 계획에 명세 경로를 쓰지 않는다. implement 는 명세를 `role-input` 의 `DESIGN_DOC` 로 받는다. 로컬 계획에는 명세 ID를 쓸 수 있다. 원격 게시본은 명세 ID 줄을 빼고 [공개 글 검사](../../tracker/v1/README.md#원격-게시)를 거친다. 로컬 계획과 구형 기록은 그대로 읽는다.
 4. approval 게이트에서 사람이 `revise-plan` 을 고르면 analyze 가 계획을 고치고 `change` 줄을 더한다. 구현 중 결정이 계획을 바꿀 때도 같다.
 5. verify 는 확인을 마친 작업을 `- [x]` 로 바꾸고 `verify run-<n>` 줄을 맨 아래에 더한다. verify 는 계획의 다른 줄을 고치지 않는다.
 6. 개인정보를 쓰지 않는다.

@@ -93,6 +93,18 @@ class RoleInputTest(RunnerCase):
             self.assertEqual(contracts.validate_text("role-input", out), [])
         return out
 
+    def test_item_rules_merge_team_and_personal(self):
+        self.profile_path.write_text(self.profile_path.read_text().replace(
+            "[paths]", '[paths]\nauthoring_rules = ["team.md"]'))
+        self.profile_path.with_name("profile.local.toml").write_text(
+            '[paths]\nauthoring_rules = ["my rules.md", "team.md"]')
+        line = next(v for v in self.role_input("analyze").splitlines() if v.startswith("ITEM_RULES:"))
+        self.assertEqual(json.loads(line.split(": ", 1)[1]),
+                         [str(self.root / "proj" / p) for p in ("team.md", "my rules.md")])
+        self.apply(report("done", "analyze", "item=W-0004 · plan=plan.md · plan_record=123 · "
+                          "design_doc=/notes/SPEC-0002-login.md · step=S1"))
+        self.assertEqual((self.state()["spec_ref"], self.state()["step"]), ("SPEC-0002", "S1"))
+
     def test_analyze_uses_item(self):
         out = self.role_input("analyze", "MODE=analyze-first")
         self.assertTrue(out.startswith("ROLE: analyze\nITEM: W-0004\n"))

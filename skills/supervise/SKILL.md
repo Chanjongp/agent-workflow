@@ -35,7 +35,7 @@ description: 감독(L4) 스킬. 요청 · 작업 항목 ID · 명세 경로를 �
 ### A. 세션 시작 (모든 입력)
 
 1. `aw profile check` 로 profile 을 검사한다. 실패하면 위반을 보이고 멈춘다.
-2. 프리플라이트를 한 번 한다: 작업 폴더 · 백엔드 응답 · 모델 · 역할 정의 · 슬롯 줄([intake.md](references/intake.md#프리플라이트)).
+2. 프리플라이트를 한 번 한다: 작업 폴더 · 백엔드 응답 · 모델 · 역할 정의 · 슬롯 줄 · 게시 설정([intake.md](references/intake.md#프리플라이트)).
 3. Run 을 고른다. `aw run list --open` 의 맨 앞 Run 을 `aw run use <run>` 으로 잇고, 열린 Run 이 없을 때만 `aw run open --title <한 줄>` 한다([intake.md](references/intake.md#run-고르기)).
 4. `aw health` 로 생존 감시를 한 번 돌리고 나온 줄을 처리한다([health.md](references/health.md)). resume 이면 resume 끝에서 한 번만 한다.
 
@@ -81,7 +81,7 @@ Orca 보드 판정 알림을 받거나 `gates` 를 열면 현재 Run 의 [보드
 ### G. 게이트 뒤 단계 (standard)
 
 1. analyze 가 `DONE` 을 보내면 approval Task 와 게이트를 만든다. 승인을 기다리는 항목은 판단 슬롯을 쓰지 않는다.
-2. approve 면 `aw tracker status <ID> in_progress --role supervisor` 로 상태를 바꾸고, 승인 Task 를 닫고, 실행 러너(`ROUTE: standard`, `APPROVED_PLAN`)를 슬롯과 관계없이 바로 띄운다.
+2. approve 면 `aw tracker status <ID> in_progress --key <KEY> --role supervisor` 로 상태를 바꾸고, 승인 Task 를 닫고, 실행 러너(`ROUTE: standard`, `APPROVED_PLAN`)를 슬롯과 관계없이 바로 띄운다.
 3. 실행 러너가 전달과 검증까지 끝내면 security 게이트를 만든다. 승인된 범위가 중간에서 끝났으면 [다음 작업](references/gates.md#continuation)을 연결한다. direct 경로는 security 게이트 전에 자동 머지 점검을 한다([merge.md](references/merge.md#자동-머지)).
 4. security 가 `ok` 면 머지 대기열에 넣고, 충돌 · 뒤처짐이면 정렬 지시를, 아니면 merge 게이트를 만든다([merge.md](references/merge.md#머지-대기열과-머지-전-정렬)).
 5. merge 가 `merged` 면 트래커에서 머지를 확인한 뒤 러너에 `merged` 를 보내고 정리한다.

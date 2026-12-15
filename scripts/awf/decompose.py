@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
-from . import frontmatter, fsutil, specstore, style
+from . import frontmatter, fsutil, publish, specstore, style
 from .contracts import spec as spec_contract
 from .contracts import work_item
 from .contracts._common import keyed_table
@@ -293,6 +293,17 @@ def decompose(prof: dict, spec_ref: str, *, dry_run: bool = False, ready_only: b
             open_deps = [d for d in s["depends"] if not (step_items.get(d) and status_of(step_items[d]) in DONE)]
             (waiting if open_deps else only).append(s["id"])
     items = build_items(text, list(prof["tracker"]["hierarchy"]), only_steps=only)
+    if items and prof["tracker"]["kind"] != "local":
+        settings = publish.rules(prof)
+        policy = publish.Policy(prof, data)
+        for index, (meta, body) in enumerate(items):
+            title, labels = publish.apply_rules(settings, publish.expand(data, meta["title"]), meta.get("labels"))
+            body = publish.expand(data, body)
+            policy.check_post(title=title, body=body, labels=labels)
+            meta["title"] = title
+            if labels:
+                meta["labels"] = labels
+            items[index] = meta, body
     item_errors = validate_items(items)
     if item_errors:
         raise DecomposeError("만들 작업 항목이 work-item/v1 검증을 통과하지 못한다", 1, item_errors)

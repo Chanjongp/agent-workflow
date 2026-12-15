@@ -59,6 +59,11 @@ zone = "Asia/Seoul"
 | `paths.adr_dir` | `{knowledge_dir}/adr` | L5 | |
 | `paths.cir_dir` | `{knowledge_dir}/cir` | L3(초안 위치 안내) · L5 | |
 | `paths.worktree_root` | `~/work/{project}/_worktrees` | L3(작업 공간 준비) | 작업 공간을 저장소 밖 한 폴더 아래에 만들어 메인 체크아웃과 섞지 않는다 |
+| `paths.authoring_rules` | `[]` | L2 · analyze | UTF-8 작성 규칙 파일 목록. 프로젝트 루트 기준 상대 경로나 절대 경로, 홈 경로를 쓴다. 개인 파일의 상대 경로 기준은 아래 검사 절을 따른다 |
+| `tracker.public_forbidden` · `tracker.public_allow` | 각각 `[]` | 원격 쓰기 래퍼 | 줄에서 찾는 정규식과 예외 정규식. 예외는 시스템 경로, 추가 규칙, 명세 로컬 표기의 일치 부분 전체에만 적용한다 |
+| `tracker.github.spec_labels` | `true` | 어댑터(github) | 명세와 단계 라벨을 읽고 쓴다 |
+| `tracker.github.assignees` | `[]` | 어댑터(github) | 생성 때 지정할 계정 목록. `@me`는 실행 계정이다 |
+| `tracker.github.project` | 없음 | 어댑터(github) | 소유자 `owner`, 양의 정수 `number`, 단일 선택 필드 `field`(기본 `Status`), 상태별 옵션 이름 `map`을 둔다. `open`은 필수, `in_progress`, `done`, `closed`는 선택이다 |
 | `tracker.kind` | `local` | 모두 · 어댑터 | `local` · `github` |
 | `tracker.hierarchy` | `["feature", "task"]` | L2 · analyze | 작업 항목 계층. 소문자 낱말, 겹치지 않음 |
 | `tracker.items_dir` | 없음 | 어댑터(local) | local 트래커가 항목 파일을 두는 폴더. 비우면 어댑터가 `state_dir` 아래에 정한다 |
@@ -160,7 +165,7 @@ inventory 에서 나왔지만 v1 에 넣지 않은 키다. 넣지 않은 이유�
 | `checks.blocker_patterns` | implement 가 끝내기 전에 찾는 미완성 표지(TODO 등) | `checks` 는 `[[checks]]` 배열이라 같은 이름의 표를 둘 수 없다. `implement.blocker_patterns` 로 넣었다 |
 | `implement.fanout_threshold_files` · `implement.area_buckets` · `implement.bucket_order` · `implement.convention_sources` · `implement.bug_classes` · `implement.self_check` | implement 내부 분할 · 규칙 원본 | implement 역할 안의 방식이라 역할 문서가 정한다. 분할 문턱은 `limits.split_files` 로 넣었다 |
 | `limits.review_handoff_max` | 리뷰 인계 상한 | `limits.handoff_max_per_stage_round` 가 같은 일을 한다 |
-| `tracker.hierarchy_scope` · `tracker.hierarchy_enforce` · `tracker.kinds` · `tracker.domains` · `tracker.out_of_hierarchy` · `tracker.labels_forbidden` · `tracker.approver_labels` · `tracker.ticket_pattern` · `tracker.default_assignee` · `tracker.status_board.*` | 트래커 계층 · 라벨 · 보드 규칙 | 원격 트래커 어댑터마다 다르다. `tracker/v1` 어댑터 설정으로 둔다 |
+| `tracker.hierarchy_scope` · `tracker.hierarchy_enforce` · `tracker.kinds` · `tracker.domains` · `tracker.out_of_hierarchy` · `tracker.labels_forbidden` · `tracker.approver_labels` · `tracker.ticket_pattern` | 트래커 계층 · 라벨 · 보드 규칙 | 원격 트래커 어댑터마다 다르다. `tracker/v1` 어댑터 설정으로 둔다 |
 | `work_item.diagram_tool` · `work_item.wireframe_sources` | 작업 항목 그림 · 화면 초안을 만드는 도구 · 원본 | `work-item/v1` 에 화면 초안 절(`screen_draft`)은 있지만, 그림을 만드는 도구 · 원본은 프로젝트마다 다르다. 써 본 뒤 정한다 |
 | `delivery.templates` · `delivery.link_fields` · `delivery.commit_style` · `delivery.title_pattern` · `[[checks]].commit_message` | 전달물 본문 · 커밋 꼴 | ship 역할 문서와 트래커 어댑터가 정한 뒤 더한다 |
 | `knowledge.commit` · `paths.evidence_sources` · `schedule.ledger_week` · `schedule.ledger_month` | 지식 저장소 커밋 여부 · 근거 출처 · 점검 주기 | L5 점검 주기 · 정체 출구 절차가 v1 범위 밖이다 |
@@ -220,6 +225,9 @@ Orca 자동 워커는 `runner` 설정을 읽고, 작업의 `MODELS`에 지정된
 
 ### 검사
 
+- `paths.authoring_rules`는 팀 목록 뒤에 각 개인 파일의 목록을 순서대로 붙인다. 같은 경로는 처음만 읽는다. 계약, 팀 파일, 개인 파일 순으로 우선한다. 파일을 읽지 못하면 게시를 중단한다.
+- 개인 파일의 `paths.authoring_rules` 상대 경로는 그 개인 파일을 기준으로 푼다. 개인 파일이 체크아웃의 `.agent-workflow/` 안에 있으면 그 체크아웃 루트가 기준이다. 그 밖에 있으면(`AW_PROFILE_LOCAL`) 그 파일이 있는 폴더가 기준이다. 그래서 워크트리에서도 메인 체크아웃의 개인 규칙 파일을 읽는다. 팀 profile 의 상대 경로는 지금 프로젝트 루트(워크트리면 워크트리) 기준이다.
+- 분석과 명세 분해는 작성 규칙의 제목, 계층, 라벨, 본문 양식을 확인한다. 자동 적용할 제목 접두사와 라벨은 줄 처음에 `aw-title-prefix: [화면]`과 `aw-labels: ui,copy`처럼 쓴다. 각 키는 처음 나온 값만 쓰고 직접 넘긴 라벨과 합친다. 나머지 글은 역할이 읽는다. 규칙 파일에는 게시 권한이 없다.
 - 개인 파일의 값 꼴은 팀 profile 과 합친 결과를 `schema.json` 으로 검사한다.
 - `aw profile show` 는 합친 개인 파일 경로를 `PROFILE_LOCAL`(쉼표로 구분)로, `aw profile check` 는 `LOCAL` 로 보인다.
 
@@ -241,7 +249,8 @@ Orca 자동 워커는 `runner` 설정을 읽고, 작업의 `MODELS`에 지정된
 
 - 정상: `examples/valid/`
   - `minimal.toml` — `version` 만 쓴 최소 profile
-  - `full.toml` — 모든 키를 쓴 profile
+  - `full.toml` — 로컬 프로젝트 설정
+  - [publish.toml](examples/valid/publish.toml) — 원격 게시 정책과 보드 설정
 - 위반: `examples/invalid/`
   - `unknown-key.toml` — 모르는 키(옛 이름 `review_rounds_before_followup`)
   - `bad-enum.toml` — `delivery.ci_wait` 값이 허용 값 밖이다

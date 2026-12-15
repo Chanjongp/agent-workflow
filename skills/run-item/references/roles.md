@@ -18,6 +18,7 @@
 | 역할 | 키 | 넣는 때 |
 | --- | --- | --- |
 | analyze | `MODE=analyze-first` | standard 의 첫 analyze. direct 는 `MODE: direct` 가 자동이다 |
+| analyze | `ITEM_RULES` | `paths.authoring_rules`가 있으면 `aw role-input`이 경로 목록을 JSON으로 넣는다 |
 | analyze | `DESIGN_DOC` · `DESIGN_JUDGMENT=yes` | 기동 명세에 있을 때 |
 | analyze | `PLAN_REVISION=<내용> — record <plan_ref>` | 계획 수정인데 analyze 인스턴스가 없을 때 |
 | analyze | `DECISION_ADD=@<파일>` | 구현 · 검증 중 정한 결정을 기록할 때([decisions.md](decisions.md#구현--검증-중-결정)) |

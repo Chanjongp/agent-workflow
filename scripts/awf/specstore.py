@@ -34,6 +34,10 @@ class SpecError(ValueError):
         return "\n".join([super().__str__()] + [f"  - {d}" for d in self.details])
 
 
+class DuplicateSpec(SpecError):
+    """같은 번호의 명세 파일이 여럿이다. 종료 코드는 SpecError 와 같고, 호출자가 못 찾은 경우와 구분할 때 쓴다."""
+
+
 def today() -> str:
     return datetime.date.today().isoformat()
 
@@ -54,7 +58,7 @@ def find_spec(prof: dict, ref: str) -> Path:
         if not hits:
             raise SpecError(f"{ref} 를 {root} 에서 찾지 못했다")
         if len(hits) > 1:
-            raise SpecError(f"{ref} 파일이 여럿이다: {', '.join(map(str, hits))}")
+            raise DuplicateSpec(f"{ref} 파일이 여럿이다: {', '.join(map(str, hits))}")
         return hits[0]
     path = Path(ref).expanduser()
     if not path.is_file():

@@ -79,6 +79,38 @@ def api(st: dict, argv: list[str]) -> int:
     method = opt(argv, "-X") or "GET"
     fields = dict(item.split("=", 1) for item in opts(argv, "-f") + opts(argv, "-F"))
     if path == "graphql":
+        query = fields["query"]
+        if "repositoryOwner" in query:
+            if st.get("board_denied"):
+                return fail("board denied")
+            options = [{"name": name, "id": "opt-" + name} for name in ("Todo", "Doing", "Done", "Cancelled")]
+            project = {"id": "board", "field": {"id": "status", "options": options}}
+            print(json.dumps({"data": {"repositoryOwner": {"projectV2": project}}}))
+            return 0
+        if "projectItems" in query:
+            n = fields["number"]
+            board = st.setdefault("board", {})
+            nodes = []
+            if n in board:
+                value = {"optionId": board[n]} if board[n] else None
+                nodes.append({"id": "item-" + n, "project": {"id": "board"}, "fieldValueByName": value})
+            issue = {"id": "issue-" + n, "projectItems": {"nodes": nodes, "pageInfo": {"hasNextPage": False}}}
+            print(json.dumps({"data": {"repository": {"issue": issue}}}))
+            return 0
+        if "addProjectV2ItemById" in query:
+            n = fields["issue"].removeprefix("issue-")
+            if st.get("fail_add"):
+                return fail("board add denied")
+            st.setdefault("board", {}).setdefault(n, None)
+            print(json.dumps({"data": {"addProjectV2ItemById": {"item": {"id": "item-" + n}}}}))
+            return 0
+        if "updateProjectV2ItemFieldValue" in query:
+            if st.get("fail_status"):
+                return fail("board update denied")
+            st["board"][fields["item"].removeprefix("item-")] = fields["option"]
+            result = {"projectV2Item": {"id": fields["item"]}}
+            print(json.dumps({"data": {"updateProjectV2ItemFieldValue": result}}))
+            return 0
         if "issueTypes" in fields["query"]:
             types = [{"name": name, "isEnabled": True} for name in st.get("types", [])]
             print(json.dumps({"data": {"repository": {"issueTypes": {"nodes": types}}}}))
@@ -91,11 +123,16 @@ def api(st: dict, argv: list[str]) -> int:
         print(json.dumps({"data": {"repository": {"pullRequest": pr}}}))
         return 0
     if path == "user":
+        if "--include" in argv:
+            print("X-OAuth-Scopes: " + st.get("scope", "project"))
         print(json.dumps({"login": st["login"]}))
         return 0
     parts = path[len(REPO_PREFIX):].split("/") if path.startswith(REPO_PREFIX) else []
     # parts: owner, repo, "issues", ...
     rest = parts[2:]
+    if rest == ["assignees"]:
+        print(json.dumps([[{"login": st["login"]}]]))
+        return 0
     if rest == ["labels"]:
         rows = [{"name": name} for name in st.get("labels", [])]
         print(json.dumps([rows[:2], rows[2:]] if "--slurp" in argv else rows))
@@ -178,7 +215,7 @@ def issue_cmd(st: dict, argv: list[str]) -> int:
         deps = opt(argv, "--blocked-by")
         st["issues"][n] = {
             "number": int(n), "title": opt(argv, "--title"), "state": "open", "html_url": issue_url(n),
-            "type": {"name": opt(argv, "--type")},
+            "assignees": opts(argv, "--assignee"), "type": {"name": opt(argv, "--type")},
             "labels": [{"name": name} for name in labels], "body": attach(st, body, specs),
             "parent_issue_url": issue_url(parent) if parent else None, "deps": deps.split(",") if deps else [],
             "issue_dependencies_summary": {"blocked_by": len(deps.split(",")) if deps else 0},

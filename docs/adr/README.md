@@ -33,6 +33,7 @@
 | [0030](0030-board-free-text.md) | 보드에서 게이트에 직접 답한다 | 적용 |
 | [0031](0031-workflow-handoffs.md) | 실행 결과와 감독 판정을 함께 조회한다 | 적용 |
 | [0032](0032-github-issue-creation.md) | GitHub 이슈를 만들고 중단 뒤에 생성 기록을 확인한다 | 적용 |
+| [0033](0033-tracker-publish-policy.md) | 원격 게시 글을 검사하고 담당자와 보드, 작성 규칙을 설정한다 | 승인 |
 
 0012 는 비어 있는 번호다.
 
