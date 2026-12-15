@@ -3,8 +3,11 @@ import os
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 from _awcli import AwCase
+from awf import profile as profile_mod
+from awf import publish
 
 
 class ProfileCliTest(AwCase):
@@ -168,6 +171,33 @@ class ProfileCliTest(AwCase):
         data = json.loads(self.ok("profile", "show", "--json"))
         self.assertEqual(data["_local_paths"], [str(wt_local), str(local)])
         self.assertEqual(data["limits"]["judgment_slots"], 1)
+
+    @unittest.skipUnless(shutil.which("git"), "git 이 없다")
+    def test_worktree_reads_personal_rules_beside_local_file(self):
+        main = self.profile_path.parent.parent
+        self.profile_path.write_text(self.profile_path.read_text(encoding="utf-8").replace(
+            "[paths]", '[paths]\nauthoring_rules = ["team.md"]'), encoding="utf-8")
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", str(main)]
+        subprocess.run(git + ["init", "-q", "-b", "main"], check=True)
+        subprocess.run(git + ["add", ".agent-workflow/profile.toml"], check=True)
+        subprocess.run(git + ["commit", "-q", "-m", "profile"], check=True)
+        wt = self.root / "wt"
+        subprocess.run(git + ["worktree", "add", "-q", "-b", "wt", str(wt)], check=True)
+        mine = self.profile_path.parent / "my-rules.md"
+        mine.write_text("aw-title-prefix: [개인]\n", encoding="utf-8")
+        self._write_local(self.profile_path.parent, '[paths]\nauthoring_rules = [".agent-workflow/my-rules.md"]\n')
+        os.environ["AW_PROFILE"] = str(wt / ".agent-workflow" / "profile.toml")
+        rules = json.loads(self.ok("profile", "show", "--json"))["paths"]["authoring_rules"]
+        self.assertEqual([Path(r).resolve() for r in rules], [(wt / "team.md").resolve(), mine.resolve()])
+        (wt / "team.md").write_text("aw-labels: ui\n", encoding="utf-8")
+        self.assertEqual(publish.rules(profile_mod.load()), {"aw-labels": "ui", "aw-title-prefix": "[개인]"})
+
+        outside = self.root / "personal" / "mine.toml"
+        outside.parent.mkdir()
+        outside.write_text('[paths]\nauthoring_rules = ["rules.md", "~/r.md"]\n', encoding="utf-8")
+        os.environ["AW_PROFILE_LOCAL"] = str(outside)
+        rules = json.loads(self.ok("profile", "show", "--json"))["paths"]["authoring_rules"]
+        self.assertEqual(rules[-2:], [str(outside.parent / "rules.md"), str(Path("~/r.md").expanduser())])
 
 
 if __name__ == "__main__":

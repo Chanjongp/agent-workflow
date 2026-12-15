@@ -59,8 +59,8 @@ zone = "Asia/Seoul"
 | `paths.adr_dir` | `{knowledge_dir}/adr` | L5 | |
 | `paths.cir_dir` | `{knowledge_dir}/cir` | L3(초안 위치 안내) · L5 | |
 | `paths.worktree_root` | `~/work/{project}/_worktrees` | L3(작업 공간 준비) | 작업 공간을 저장소 밖 한 폴더 아래에 만들어 메인 체크아웃과 섞지 않는다 |
-| `paths.authoring_rules` | `[]` | L2 · analyze | UTF-8 작성 규칙 파일 목록. 프로젝트 루트 기준 상대 경로나 절대 경로, 홈 경로를 쓴다 |
-| `tracker.public_forbidden` · `tracker.public_allow` | 각각 `[]` | 원격 쓰기 래퍼 | 줄에서 찾는 정규식과 예외 정규식. 예외는 추가 규칙과 명세 로컬 표기의 일치 부분 전체에만 적용한다 |
+| `paths.authoring_rules` | `[]` | L2 · analyze | UTF-8 작성 규칙 파일 목록. 프로젝트 루트 기준 상대 경로나 절대 경로, 홈 경로를 쓴다. 개인 파일의 상대 경로 기준은 아래 검사 절을 따른다 |
+| `tracker.public_forbidden` · `tracker.public_allow` | 각각 `[]` | 원격 쓰기 래퍼 | 줄에서 찾는 정규식과 예외 정규식. 예외는 시스템 경로, 추가 규칙, 명세 로컬 표기의 일치 부분 전체에만 적용한다 |
 | `tracker.github.spec_labels` | `true` | 어댑터(github) | 명세와 단계 라벨을 읽고 쓴다 |
 | `tracker.github.assignees` | `[]` | 어댑터(github) | 생성 때 지정할 계정 목록. `@me`는 실행 계정이다 |
 | `tracker.github.project` | 없음 | 어댑터(github) | 소유자 `owner`, 양의 정수 `number`, 단일 선택 필드 `field`(기본 `Status`), 상태별 옵션 이름 `map`을 둔다. `open`은 필수, `in_progress`, `done`, `closed`는 선택이다 |
@@ -226,6 +226,7 @@ Orca 자동 워커는 `runner` 설정을 읽고, 작업의 `MODELS`에 지정된
 ### 검사
 
 - `paths.authoring_rules`는 팀 목록 뒤에 각 개인 파일의 목록을 순서대로 붙인다. 같은 경로는 처음만 읽는다. 계약, 팀 파일, 개인 파일 순으로 우선한다. 파일을 읽지 못하면 게시를 중단한다.
+- 개인 파일의 `paths.authoring_rules` 상대 경로는 그 개인 파일을 기준으로 푼다. 개인 파일이 체크아웃의 `.agent-workflow/` 안에 있으면 그 체크아웃 루트가 기준이다. 그 밖에 있으면(`AW_PROFILE_LOCAL`) 그 파일이 있는 폴더가 기준이다. 그래서 워크트리에서도 메인 체크아웃의 개인 규칙 파일을 읽는다. 팀 profile 의 상대 경로는 지금 프로젝트 루트(워크트리면 워크트리) 기준이다.
 - 분석과 명세 분해는 작성 규칙의 제목, 계층, 라벨, 본문 양식을 확인한다. 자동 적용할 제목 접두사와 라벨은 줄 처음에 `aw-title-prefix: [화면]`과 `aw-labels: ui,copy`처럼 쓴다. 각 키는 처음 나온 값만 쓰고 직접 넘긴 라벨과 합친다. 나머지 글은 역할이 읽는다. 규칙 파일에는 게시 권한이 없다.
 - 개인 파일의 값 꼴은 팀 profile 과 합친 결과를 `schema.json` 으로 검사한다.
 - `aw profile show` 는 합친 개인 파일 경로를 `PROFILE_LOCAL`(쉼표로 구분)로, `aw profile check` 는 `LOCAL` 로 보인다.

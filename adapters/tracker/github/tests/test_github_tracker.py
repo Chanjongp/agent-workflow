@@ -162,7 +162,7 @@ class PublishTest(GithubTrackerTestBase):
         path.write_text(BODY + "\n/private/example/hidden")
         result = self.aw("create", "--key", "new-todo", "--kind", "task", "--title", "문구", "--body", str(path))
         self.assertEqual(result.returncode, 2)
-        self.assertIn("RULE=local-path", result.stdout)
+        self.assertIn("RULE=system-path", result.stdout)
         self.assertNotIn("hidden", result.stdout + result.stderr)
 
     def test_remote_label_and_verification_paths(self):

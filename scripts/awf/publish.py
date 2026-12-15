@@ -46,6 +46,10 @@ def _unique(candidates: set[tuple[str, str]]) -> dict:
     return {"spec_ref": refs.pop(), **({"step": steps.pop()} if steps else {})}
 
 
+# 대체 · 철회된 명세는 연결 후보가 아니다. 새 명세가 같은 상위 항목을 이어 써도 충돌로 보지 않는다.
+INACTIVE_SPEC = {"superseded", "withdrawn"}
+
+
 def local_link(prof: dict, item: str) -> dict:
     """키가 이슈 번호와 다른 상태와 아직 러너가 없는 분해 결과도 찾는다."""
     candidates = set()
@@ -65,7 +69,7 @@ def local_link(prof: dict, item: str) -> dict:
         except (OSError, ValueError):
             continue
         ref = str(data.get("id", ""))
-        if not spec.ID_RE.fullmatch(ref):
+        if not spec.ID_RE.fullmatch(ref) or data.get("status") in INACTIVE_SPEC:
             continue
         links = [data.get("parent"), *(spec.as_list(data.get("items")) or [])]
         if any(str(link).lstrip("#") == item for link in links):
@@ -83,9 +87,9 @@ def terms(prof: dict, ref: str) -> dict:
         raise TrackerError(2, "invalid-item", "명세 ID 형식을 확인한다")
     try:
         path = specstore.find_spec(prof, ref)
-    except specstore.SpecError as exc:
-        if exc.code == 3:
-            raise TrackerError(3, "spec-conflict", "같은 번호의 명세가 여럿이다") from exc
+    except specstore.DuplicateSpec as exc:
+        raise TrackerError(3, "spec-conflict", "같은 번호의 명세가 여럿이다") from exc
+    except specstore.SpecError:
         return {}
     try:
         data, _ = docedit.read_fm(path.read_text(encoding="utf-8"))
@@ -111,7 +115,11 @@ def expand(data: dict, value: str) -> str:
     return value
 
 
-LOCAL_PATH = re.compile(r"(?<![\w/])(?:~/|/(?:Users|home|private|tmp|var|opt|Volumes|root|etc|mnt|srv|usr|workspace)/|[A-Za-z]:[\\/])")
+# 홈 · 사용자 폴더는 예외 없이 막는다.
+LOCAL_PATH = re.compile(r"(?<![\w/])(?:~/|/(?:Users|home|root)/|[A-Za-z]:[\\/])")
+# 시스템 경로는 기본으로 막되 public_allow 가 경로 전체와 맞으면 푼다. 끝의 마침표 · 쌍점은 문장 부호로 본다.
+SYSTEM_PATH = re.compile(r"(?<![\w/])/(?:private|tmp|var|opt|Volumes|etc|mnt|srv|usr|workspace)/"
+                         r"[^\s'\"`<>()\[\]{}|,;]*(?<![.:])")
 
 
 class Policy:
@@ -120,7 +128,8 @@ class Policy:
         self.roots = [str(Path.home()), work_dir, *paths.get("authoring_rules", [])]
         self.roots.extend(paths.get(k) for k in ("knowledge_dir", "work_dir", "state_dir",
                                                 "worktree_root", "specs_dir", "adr_dir", "cir_dir"))
-        self.patterns = [("local-alias", re.compile(alias_pattern(k))) for k in aliases(data)]
+        self.patterns = [("system-path", SYSTEM_PATH)]
+        self.patterns += [("local-alias", re.compile(alias_pattern(k))) for k in aliases(data)]
         self.patterns += [("local-id", re.compile(v)) for v in data.get("local_id_patterns") or []]
         self.patterns += [("forbidden", re.compile(v)) for v in tr.get("public_forbidden", [])]
         self.allow = [re.compile(v) for v in tr.get("public_allow", [])]
