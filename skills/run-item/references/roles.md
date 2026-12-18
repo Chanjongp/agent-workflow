@@ -69,7 +69,7 @@ ship 입력에는 `REVIEW_ROUND` 와 `REVIEW_MODELS` 가 늘 들어간다(자동
 | `blocked` | `NEXT=stop`, `DISPATCH=BLOCKED environment — …`. ship 의 `code conflict:` 는 `NEXT=gate` `KIND=align-conflict` | 되돌리지 않는다. 러너 인계 파일을 쓰고 완료 보고로 끝낸다([finish.md](finish.md)) |
 | `failed` | 되돌림 키를 올리고 `ROLLBACK_INPUT_FILE` 을 쓴다. 상한을 넘으면 `NEXT=gate` `KIND=rollback-limit`. analyze 실패는 `NEXT=stop`(`FAILED`) | [rollback.md](rollback.md) |
 | 인계 두 줄 | 인계 파일을 검사하고 상태 `handoffs` 에 더한다. 연쇄 가드를 센다 | `NEXT=<단계>` 와 `RESUME_FROM` 이면 같은 단계 역할을 `-h<m>` 이름으로 새로 띄운다(입력 = 원래 입력 + `RESUME_FROM`). `NEXT=gate` `KIND=handoff-limit` 이면 질문한다 |
-| 꼴 틀림 · 잘림 · 산출물 키 없음 | 아무것도 쓰지 않고 `NEXT=reask`, 종료 1 | 같은 인스턴스에 `resume_role` 로 빠진 줄(`MISSING`)만 다시 받는다. 인계 파일이 없다고 나오면 그 역할에 한 번 쓰게 한다. 빠진 값을 지어 넣지 않는다 |
+| 꼴 틀림 · 잘림 · 산출물 키 없음 | 단계 · 되돌림 · ledger 를 쓰지 않고 `NEXT=reask`, 종료 1(상태의 `reasks.<단계>` 횟수만 올린다) | 같은 인스턴스에 `resume_role` 로 빠진 줄(`MISSING`)만 다시 받는다. 인계 파일이 없다고 나오면 그 역할에 한 번 쓰게 한다. 빠진 값을 지어 넣지 않는다 |
 
 - `failed` 보고의 `NEXT_INPUT` 에는 실패 시나리오 · 재현 · 원인 또는 오류 출력이 있다. 러너는 이 줄을 되돌림 입력으로 그대로 옮긴다.
 - 보고를 처리할 때마다 러너 자신의 컨텍스트를 잰다([finish.md 러너 인계](finish.md#러너-인계)).

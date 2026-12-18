@@ -72,6 +72,17 @@
         "rebase": {"$ref": "#/$defs/count"}
       }
     },
+    "reasks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "analyze": {"$ref": "#/$defs/count"},
+        "implement": {"$ref": "#/$defs/count"},
+        "ship": {"$ref": "#/$defs/count"},
+        "verify": {"$ref": "#/$defs/count"},
+        "triage": {"$ref": "#/$defs/count"}
+      }
+    },
     "verify_run": {"$ref": "#/$defs/count"},
     "verify_last_sha": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},
     "verified_sha": {"oneOf": [{"$ref": "#/$defs/sha"}, {"type": "null"}]},

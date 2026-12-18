@@ -56,7 +56,7 @@
 | `aw role-input <key> <role> [KEY=VALUE…] [--followup comment\|security\|regenerate\|rebase]` | 상태 · profile 로 `role-input/v1` 블록을 만들고 검증한다(실패면 종료 2). 자동으로 채우는 키: 공통 · `TITLE` · `WORKSPACE` · `BRANCH` · `CONTEXT_HANDOFF`(다음 역할 인계 경로), analyze `INPUT`(item_id 또는 request_file), direct 경로 `MODE: direct` · `ANALYSIS`, implement `APPROVED_PLAN`(`<work_dir>/plan.md` 가 있으면) · `COPY_RULES`(`style.product_copy`), ship `CHECKS_GATE`(`<work_dir>/checks-gate.txt`) · `REVIEW_ROUND`(rollbacks.review+1) · `REVIEW_MODELS`, 상태 stage 가 `align` 이고 `pre_rebase_sha` 가 있으면 ship `MODE: align` · `PRE_REBASE_SHA`, verify `CHANGE` · `EXPECTED_HEAD`(verify_last_sha) · `RUN` · `PLAN_RECORD`. `--followup` 은 되돌림으로 세지 않는 재실행의 회차 `<k><c\|s\|g\|r><j>`(j = `followups_count.<종류>`, 0 이면 종료 2)를 implement 인계 파일 경로 · ship `REVIEW_ROUND` 에 쓴다(implement · ship 만). `KEY=@<파일>` 은 파일에서 읽고(첫 줄 값, 나머지 이어지는 줄), `KEY=` 는 자동 키를 뺀다 | 블록 |
 | `aw report apply <key> <보고 파일> [--stage S] [--summary …] [--run-key K] [--mode align [--human-merged]]` | 보고를 검증하고(줄 상한 `limits.report_max_lines`), 상태(stage · status · 산출물 칸, implement 의 `ui_change`)와 ledger 한 줄을 쓰고, 다음 행동을 정한다. failed 면 되돌림 회차를 올린다(implement · ship → `checks`, verify → `verify`, analyze 는 되돌리지 않음). implement · verify 의 `D-n` 질문은 `decision` 을 올린다. 상한을 넘으면 `NEXT=gate` `KIND=rollback-limit`. standard analyze 완료는 `DISPATCH=DONE`, ledger 에 앞선 analyze done 줄이 있으면(계획 수정 뒤) `DISPATCH=DONE plan`. `--mode align`(머지 전 정렬): stage 를 `align` 으로 두고 아래 정렬 표대로 `NEXT` 를 정한다. 되돌림 회차를 올리지 않는다(ship · verify 의 failed 는 보통 되돌림). `--human-merged` 는 사람이 코드 충돌을 합친 정렬이다(`RANGE_DIFF=changed`, delta 재리뷰). 종료 1 은 `NEXT=reask` 뿐 | `STATUS=` `NEXT=` `ROLLBACK_KEY=` `OVER=` `DECISIONS=n`, 값이 있을 때 `KIND=` `VALUE=` `LIMIT=` `DISPATCH=` `RESUME_FROM=` `MISSING=` `RANGE_DIFF=` `ROLLBACK_INPUT_FILE=` `CHAIN=` `LEDGER=` `QUESTION=` |
 | `aw checks gate <key> <보고 파일> [--changed <파일 목록 파일>]` | implement 보고의 `CHECKS` 를 profile `[[checks]]` 와 바뀐 파일(없으면 보고의 `changed=`)로 대조. 상태는 고치지 않는다. 통과하면 ship 용 `<work_dir>/checks-gate.txt` 를 쓴다. 종료 0 pass · 1 fail · blocked | `GATE=pass\|fail\|blocked` `MISSING=` `FAILED=`, 값이 있을 때 `BLOCKED=` `APPLICABLE=` `CHANGED=` `ROLLBACK_INPUT=` `GATE_FILE=` |
-| `aw triage <key> <R 줄 파일> [--reasked] [--round k]` | 리뷰 지적 자동 판정(overview 9절 표). 파일 안의 질문 줄을 모두 읽는다(ship 보고 파일 그대로 가능). `D` · `Q` 는 `GATE`. `--reasked` 면 머리 없는 R 을 `[unclassified]` 로 게이트에 올린다. 회차 기본값 rollbacks.review+1. 상태는 고치지 않는다 | 판정 근거 줄, `ROUND=` `GATE=` `AUTO_APPLY=` `AUTO_IGNORE=` `FOLLOWUP=` `REASK=` `NEXT=reask\|gate\|implement\|<ship 다음 단계>`, `CARD auto_handled` 줄, 게이트로 올릴 질문 줄 원문 |
+| `aw triage <key> <R 줄 파일> [--reasked] [--round k]` | 리뷰 지적 자동 판정(overview 9절 표). 파일 안의 질문 줄을 모두 읽는다(ship 보고 파일 그대로 가능). `D` · `Q` 는 `GATE`. `--reasked` 면 머리 없는 R 을 `[unclassified]` 로 게이트에 올린다. 회차 기본값 rollbacks.review+1. 상태는 `reasks.triage` 만 고친다(`NEXT=reask` 일 때 1 올린다. 소유가 다른 실행이면 올리지 않는다) | 판정 근거 줄, `ROUND=` `GATE=` `AUTO_APPLY=` `AUTO_IGNORE=` `FOLLOWUP=` `REASK=` `NEXT=reask\|gate\|implement\|<ship 다음 단계>`, `CARD auto_handled` 줄, 게이트로 올릴 질문 줄 원문 |
 | `aw card <key> --stage S --done … --why … --evidence … [--auto …] [--rollback k=n] [--origin review\|change-comment [--review-round k]]` | 게이트 카드 텍스트(rollbacks · handoff 칸은 상태에서, 빈 칸은 `unverified`, `--evidence` 는 여러 번). `--origin` 은 R 질문 카드에 `CARD review` 줄을 남긴다. 회차를 주지 않으면 상태의 `rollbacks.review + 1`([ADR 0035](adr/0035-review-gate-round-and-origin.md)). 검증 실패면 종료 2 | 카드 |
 | `aw ledger add <key> --stage S --status X --summary … [--writes …] [--next …] [--run-key K]` | ledger 한 줄(`--writes` 여러 번은 `; ` 로 잇는다). 머리 목록은 상태의 최신 값으로 다시 쓴다 | `LEDGER=<경로>` |
 | `aw ledger show <key>` | ledger 표 | 표 |
@@ -72,7 +72,7 @@
 | `gate` | 러너가 카드와 함께 질문을 올린다. `KIND` 가 게이트 종류, 러너 표준 Q 줄은 `QUESTION` 에 있다(`verify-skip` · `rollback-limit` · `align-conflict` · `handoff-limit`) |
 | `triage` | `R-n` 이 있다. `aw triage` 를 먼저 돌린다 |
 | `stop` | `DISPATCH`(`BLOCKED environment — …` · `FAILED …`)를 감독에게 보내고 멈춘다 |
-| `reask` | 보고 꼴이 틀렸거나 산출물 키 · 인계 파일이 없다. 같은 역할에서 빠진 줄만 다시 받는다(상태 · ledger 를 고치지 않음, 종료 1) |
+| `reask` | 보고 꼴이 틀렸거나 산출물 키 · 인계 파일이 없다. 같은 역할에서 빠진 줄만 다시 받는다(단계 · 되돌림 · ledger 를 고치지 않고 상태의 `reasks.<단계>` 만 1 올린다, 종료 1) |
 
 `--mode align` 의 `NEXT`(stage 는 `align` 그대로):
 
@@ -141,6 +141,25 @@
 - `headless_run --layer`와 `usage --capture`는 지정한 계층의 런타임을 쓴다. 기존 세션의 런타임이 현재 계층 설정과 다르면 `--runtime`으로 지정한다.
 - `aw runtime headless_run`에 `--key <key> --layer L3a`를 주면 집계한다. 재작업이면 `--rework`를 더한다.
 - 전용 세션은 `aw usage <key> --capture L4 [--transcript <파일>] [--since <시각> --until <시각>] [--rework]`로 집계한다. L1 · L2 · L3 · L3a · L4 · L5 중 실제 계층을 고른다. 시간대를 포함한 ISO 시각으로 구간을 지정하면 시작 직전과 종료 시점까지의 마지막 토큰 누적치 차이를 쓴다. 경계에 걸친 호출은 일부 빠질 수 있다. 같은 세션을 다시 읽으면 최신 측정으로 교체한다. 자동 집계와 중복해 넣지 않는다.
+
+### 병목 측정
+
+`aw metrics [key …] [--since YYYY-MM-DD] [--route standard|direct|design] [--json]` 은 이미 남은 기록을 읽어 작업 항목별 값과 묶음(전체 · 경로별) 요약을 낸다. 아무것도 쓰지 않는다([ADR 0037](adr/0037-bottleneck-metrics.md)).
+
+| 값 | 원본 | 뜻 |
+| --- | --- | --- |
+| `LEAD_S_MEDIAN` | 상태 `created_at` · `finished_at` | 끝난 항목의 전체 시간(초) 중앙값 |
+| `GATE_WAIT_S_MEDIAN` · `GATE_WAIT_SHARE` · `GATE_KIND` 줄 | 게이트 스냅숏(`<state_dir>/eval/gates.jsonl`) | 게이트가 열려 있던 시간. 항목 안에서 겹치는 게이트는 한 번만 센다. `SHARE` 는 끝난 항목의 전체 시간에서 차지하는 비율이다. `GATE_KIND` 줄은 게이트 하나 기준이다 |
+| `LEDGER_WAIT_SHARE` · `STAGE_S` | ledger 단계 기록 표 | 줄 사이 간격을 뒤 줄의 단계에 더한다. 앞 줄이 `needs_decision` · `blocked` 이거나 `next` 칸이 게이트 · 사람 차례면 대기로 센다. 시각이 분 단위이고 `next` 칸이 글이라 추정값이다 |
+| `ROLLBACK_TOTAL` · `ROLLBACK_ITEMS` · `ROLLBACKS` | 상태 `rollbacks` | 되돌림 합계, 한 번이라도 되돌린 항목 수, 키별 합계 |
+| `REASK_TOTAL` · `REASK_MEASURED_ITEMS` | 상태 `reasks` | 역할 보고를 다시 받은 횟수와 그 칸이 있는 항목 수 |
+| `TOKENS` · `USAGE_ITEMS` | `<state_dir>/usage/<key>.json` | 토큰 · 실행 시간 합계와 사용량 기록이 있는 항목 수 |
+
+- 값 `-`(JSON 은 `null`)는 원본이 없어 재지 못했다는 뜻이다. `0` 은 쟀고 없었다는 뜻이다.
+- 시간은 벽시계 시간이다. 밤 · 주말처럼 사람이 없는 시간도 대기에 들어간다.
+- 게이트 스냅숏은 `aw eval gates` 가 만든다. 먼저 돌려 최신으로 맞춘다. 스냅숏이 없으면 `GATES_SNAPSHOT=no` 이고 게이트 값은 `-` 다.
+- `reasks` 칸이 생기기 전에 만든 상태에는 다시 받기 횟수가 없다.
+- 경로별 요약은 `STANDARD_` · `DIRECT_` 같은 머리를 붙인 같은 키로 낸다. 항목마다 `ITEM <key> | …` 한 줄을 낸다.
 
 ### 트래커 (`tracker/v1`, local · github 어댑터)
 
