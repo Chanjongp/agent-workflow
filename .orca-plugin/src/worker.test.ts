@@ -260,6 +260,33 @@ test('a configured inline project never polls the Orca backend even from the Run
   }
 })
 
+test('the supervision view of an inline project reads files only and reuses a build in flight', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'aw-board-'))
+  const run = join(dir, 'runs', 'run-20300102-0900')
+  await mkdir(join(run, 'tasks'), { recursive: true })
+  await mkdir(join(dir, 'items'), { recursive: true })
+  await writeFile(join(run, 'run.json'), JSON.stringify({ id: 'run-20300102-0900', objective: 'todo-app 문구 개선', generation: 1, coordinator: { session: 'sess-1', since: '2030-01-02T00:00:00Z' } }), { encoding: 'utf8' })
+  await writeFile(join(run, 'tasks', 'task-0001.json'), JSON.stringify({ id: 'task-0001', item: 'W-0001', stage: 'run', title: '완료 버튼 문구', status: 'dispatched', created_at: '2030-01-02T00:05:00Z' }), { encoding: 'utf8' })
+  await writeFile(join(dir, 'items', 'W-0001.json'), JSON.stringify({ key: 'W-0001', route: 'standard', stage: 'implement', status: 'active' }), { encoding: 'utf8' })
+  const host = mockHost({ settings: { statusBarSeconds: 0, orcaPath: '/nonexistent/orca' } })
+  const worker = await mountWorker(main, { host, commands: ['board.open'] })
+  try {
+    const target = { project: 'todo-app', orchestrator: 'inline', stateDir: dir }
+    const [a, b] = await Promise.all([worker.request('board.supervision', { target }), worker.request('board.supervision', { target })])
+    assert.deepEqual(b, a)
+    assert.equal(a.backend, 'inline')
+    assert.equal(a.supervisor?.sessionId, 'sess-1')
+    assert.deepEqual(a.runners.map((r) => [r.item, r.work?.stage, r.ledger.total]), [['W-0001', 'implement', 0]])
+    assert.match(a.runners[0].ledger.note ?? '', /^원본 없음/)
+    // 없는 orca 경로를 불렀다면 오류가 남는다.
+    assert.deepEqual(a.errors, [])
+    assert.deepEqual(worker.logs, [])
+  } finally {
+    await worker.deactivate()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('a model change rewrites one cell of the personal profile and keeps the team profile', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'aw-board-models-'))
   const codex = join(dir, 'codex-home')

@@ -1,6 +1,6 @@
 # Agent Workflow Board (orca 플러그인)
 
-한 탭에서 프로젝트의 계층별 현황과 Orca Run을 전환한다. 계층 카드를 누르면 그 계층이 맡은 요청을 보고, 기본 런타임과 모델, effort를 고를 수 있다. Run에서는 워커의 터미널이나 감독 워크스페이스로 이동할 수 있다. L4 감독의 판정 대기 목록에서 질문에 직접 답할 수 있다. [보드 설계](../docs/adr/0014-orca-board-plugin.md)
+한 탭에서 프로젝트의 계층별 현황과 Orca Run, 감독 현황을 전환한다. 계층 카드를 누르면 그 계층이 맡은 요청을 보고, 기본 런타임과 모델, effort를 고를 수 있다. Run에서는 워커의 터미널이나 감독 워크스페이스로 이동할 수 있다. 감독 현황에서는 감독 세션과 러너별 단계 · ledger · 메시지 · 게이트를 한 페이지에서 본다. L4 감독의 판정 대기 목록에서 질문에 직접 답할 수 있다. [보드 설계](../docs/adr/0014-orca-board-plugin.md)
 
 ## 설치와 샘플 열기
 
@@ -12,7 +12,7 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
    orca plugin install "$PWD/.orca-plugin"
    ```
 
-2. 설치가 완료되면 합성 데이터 보드를 연다. 여섯 계층에 한 건씩 표시된다. L3a 단계 역할을 누르면 `W-0001`의 `implement 진행 중`이 보인다. 샘플은 로컬 상태를 읽으므로 모델 계정, `gh`, 실제 Run을 준비할 필요가 없다.
+2. 설치가 완료되면 합성 데이터 보드를 연다. 여섯 계층에 한 건씩 표시된다. L3a 단계 역할을 누르면 `W-0001`의 `implement 진행 중`이 보인다. 감독 현황을 누르면 `W-0001` 러너의 ledger 5줄과 메시지 4개, 게이트 `gate-0002`가 보인다. 샘플은 로컬 상태를 읽으므로 모델 계정, `gh`, 실제 Run을 준비할 필요가 없다.
 
    ```sh
    board_path="$(python3.13 examples/sample-board/prepare.py)"
@@ -25,26 +25,28 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
    orca plugin uninstall local.agent-workflow-board
    ```
 
-샘플 보드 파일은 전용 임시 폴더에 만들어진다. 실제 프로젝트를 연결하려면 [대상 프로젝트](#대상-프로젝트)와 [프로젝트 보드 열기](#프로젝트-보드-열기)를 따른다.
+샘플 보드 파일과 샘플 상태의 사본은 전용 임시 폴더에 만들어진다. 실제 프로젝트를 연결하려면 [대상 프로젝트](#대상-프로젝트)와 [프로젝트 보드 열기](#프로젝트-보드-열기)를 따른다.
 
 ## 접근 범위
 
 - 플러그인은 `trusted-worker`로 동작한다. 워커는 Orca가 실행되는 컴퓨터에서 사용자 계정 권한으로 설정 파일과 상태 파일을 읽고, Orca CLI와 선택적으로 GitHub CLI를 실행한다.
 - 프로젝트를 정한 뒤 Run과 상태 파일을 읽는다. 보드가 표시하는 Run은 선택한 프로젝트의 Run이다. 열어 볼 `.awboard` 파일의 대상 경로와 프로젝트 이름을 확인한다.
+- 감독 현황은 대상 Run의 메일(`orchestration inbox`)과 작업 항목의 ledger 파일을 읽는다. 메시지 본문이 보드 탭에 보인다. 보드는 메일을 보내거나 처리됨으로 바꾸지 않는다.
 - 터미널 출력은 기본으로 읽지 않는다. `tailLines`를 1 이상으로 지정하면 출력 마지막 줄을 카드에서 볼 수 있다.
 - GitHub 조회는 대상 저장소와 PR 번호가 있을 때 `gh pr view`로 수행한다. 해당 호스트의 기존 `gh` 인증을 사용한다.
 - 보드 열기 명령은 설정된 경로에 파일이 없을 때 새 보드 파일을 만든다.
 - 계층 상세에서 기본 런타임이나 모델, effort를 고르면 대상 profile.toml 옆의 `profile.local.toml` 에서 그 한 칸만 고친다. 팀 `profile.toml` 은 고치지 않는다. Codex 모델 목록은 `$CODEX_HOME/models_cache.json`(기본 `~/.codex`)에서 읽는다.
 - 판정 요청과 사유, 직접 쓴 답변은 `<state_dir>/board-decisions/<run>`에 저장한다. 감독에게 보내는 알림에는 고정 문구만 넣는다. 답변에는 비밀번호나 개인정보를 쓰지 않는다.
 
-## 보기 두 가지
+## 보기 세 가지
 
-상단에서 계층별 현황과 Orca Run을 고른다. 보드 파일(`.awboard`, JSON)의 `view`는 처음 열 화면을 정한다. 명령으로 만드는 새 파일에는 `"view": "layers"`가 들어간다. 기존 파일에 `view`와 `layer`가 없으면 이전처럼 Run으로 열린다. 화면에서 보기를 바꿔도 파일은 그대로다.
+상단에서 계층별 현황과 Orca Run, 감독 현황을 고른다. 보드 파일(`.awboard`, JSON)의 `view`는 처음 열 화면을 정한다. 명령으로 만드는 새 파일에는 `"view": "layers"`가 들어간다. 기존 파일에 `view`와 `layer`가 없으면 이전처럼 Run으로 열린다. 화면에서 보기를 바꿔도 파일은 그대로다.
 
 | `view` | 보이는 것 | 읽는 곳 |
 | --- | --- | --- |
 | `layers` | 계층별 현황 · 명세 · 대기열 · 판정 대기 · 기록 · 끝난 작업 항목 | `state_dir` 파일, 명세 색인, 설정에 따라 Orca CLI와 gh |
 | `run` | Orca Run 하나의 감독 세션 · 워커 카드 · 판정 대기 게이트 · 대기 Task · 최근 끝난 Task | Orca CLI |
+| `supervision` | 감독 세션 한 줄과 러너별 섹션(현재 단계 · 최근 ledger · 감독과 주고받은 메시지 · 대기 중인 게이트) | Orca CLI 또는 `<state_dir>/runs`, `state_dir` 의 작업 항목 상태, ledger 파일 |
 
 ### Run 보기
 
@@ -65,6 +67,33 @@ macOS에서 Orca 데스크톱과 Orca CLI를 준비한다. 매니페스트의 �
 | 멈춤 의심 | 빨강 | Task 는 dispatched 인데 liveness 가 exited 이거나 워커 기록이 없음 |
 | 확인 불가 | 파랑 | liveness 가 live 가 아님(unverifiable 등), 또는 워커 출처를 읽지 못함. 멈춤으로 읽지 않는다 |
 | 작업 중 · 쉬는 중 | 초록 · 회색 | liveness live. activity 가 idle 이 아니면 작업 중 |
+
+### 감독 현황
+
+어느 채팅이 감독인지, 러너마다 무엇을 하고 감독과 무엇을 주고받았는지 한곳에서 본다. 러너는 작업 항목 하나를 맡은 실행 러너(L3)이고, Run 보기의 워커 카드와 같은 dispatched Task 다. [ADR 0036](../docs/adr/0036-board-supervision-view.md)
+
+- 감독 세션 줄: 채팅 제목, 상태, 마지막 활동, 마지막 응답, 감독 세션으로 이동 버튼. 버튼은 감독 채팅이 열린 워크스페이스를 띄운다. orca 에서는 Run 을 열거나 이은 세션의 기록(`<state_dir>/orca-ledger.json` 의 `coordinators`)을 먼저 읽는다. 그 세션이 닫혔으면 인계 영수증, 채팅 제목, 러너에게 메시지를 보낸 채팅 순서로 찾는다.
+- 러너 섹션: 작업 항목 ID · 제목 · 상태 색, state/v1 `stage` · `status`, 아래 세 묶음, 러너 터미널 열기 버튼.
+
+| 묶음 | 보이는 것 |
+| --- | --- |
+| 최근 ledger | `ledger.md` 단계 기록 표의 마지막 5줄(시각 · 단계 · 상태 · 요약 · 다음). `writes` 열은 보이지 않는다 |
+| 감독과 주고받은 메시지 | 최근 8개. 러너 → 감독은 질문 · 완료 보고 · 메시지, 감독 → 러너는 답 · 후속 메시지. 본문은 600자까지 |
+| 대기 중인 게이트 | 그 작업 항목의 pending 게이트 질문 |
+
+- 러너가 보낸 메시지에는 감독의 처리 표시가 붙는다. 질문은 답함 · 답 대기, 완료 보고와 그 밖의 메시지는 감독 처리함 · 감독 미처리다. 처리 기록을 읽지 못하면 표시를 붙이지 않는다.
+- 같은 작업 항목의 앞선 Task(예: analyze 워커, 인계 전 러너)가 주고받은 메시지도 그 섹션에 보인다. 자동 안내(워커 종료 알림, 진행 안내)는 보이지 않는다.
+- 섹션 보기는 모든 러너를 한 페이지에 보인다. 탭 보기는 러너마다 탭 하나를 두고 고른 러너만 보인다. 탭에는 상태와 대기 중인 게이트 수가 보인다. 게이트가 없으면 감독이 답하거나 처리하지 않은 메시지 수가 보인다.
+- 처음 배치는 보드 파일의 `supervisionLayout` 이 정한다. 화면에서 배치와 탭을 바꿔도 파일은 그대로다. 새로고침해도 고른 배치와 탭은 유지된다.
+- 이 보기에서는 게이트를 판정하지 않는다. 판정은 계층별 현황의 판정 대기 목록에서 한다.
+- 원본이 없는 칸은 원본 없음과 이유를 보인다.
+
+| 원본 없음이 보이는 경우 | 이유 |
+| --- | --- |
+| 감독 세션 | Run 을 열거나 이은 세션의 기록이 없거나 그 세션이 닫혔고, 인계 영수증의 세션이 닫혔고, 제목에 Run 목표가 든 채팅도, 러너에게 바로 메시지를 보낸 채팅도 없다 |
+| 현재 단계 · ledger | `<state_dir>/items/<작업 항목 ID>.json` 이 없거나, 그 파일에 `ledger` · `work_dir` 가 없거나, ledger 파일을 읽지 못했다 |
+| 러너 터미널 | 워커 기록에 터미널 핸들이 없다. inline 러너는 감독 세션 안에서 돈다 |
+| inline 의 감독 상태 · 이동 | inline Run 은 `run.json` 에 감독 세션 ID 만 남긴다 |
 
 ### 층 보기
 
@@ -156,9 +185,9 @@ profile 에서 읽는 키: `project.name`(없으면 `<프로젝트 루트>/.agen
 
 | 값 | Task · 게이트를 읽는 곳 |
 | --- | --- |
-| `inline` | 계층별 현황에서 `<state_dir>/runs`만 읽는다. Orca Run 화면과 상태 표시줄에서는 Orca Run을 조회하지 않는다 |
+| `inline` | 계층별 현황과 감독 현황에서 `<state_dir>/runs`만 읽는다. Orca Run 화면과 상태 표시줄에서는 Orca Run을 조회하지 않는다 |
 | `orca` | 목표의 첫 낱말이 `aw:<project.name>` 인 orca Run 만 |
-| `auto`(기본) | `<state_dir>/runs`, 그리고 프로젝트 이름이 있으면 orca Run 도 |
+| `auto`(기본) | `<state_dir>/runs`, 그리고 프로젝트 이름이 있으면 orca Run 도. 감독 현황은 orca Run 을 먼저 찾고, 없으면 가장 최근 inline Run 을 읽는다 |
 
 ## 프로젝트 보드 열기
 
@@ -172,10 +201,11 @@ profile 에서 읽는 키: `project.name`(없으면 `<프로젝트 루트>/.agen
 
 | 키 | 기본값 | 뜻 |
 | --- | --- | --- |
-| `view` | 새 파일 `layers` | `run` · `layers`. `view`와 `layer`가 모두 없으면 `run` |
+| `view` | 새 파일 `layers` | `run` · `layers` · `supervision`. `view`와 `layer`가 모두 없으면 `run` |
+| `supervisionLayout` | `sections` | 감독 현황의 처음 배치. `sections`(한 페이지에 모든 러너) · `tabs`(러너마다 탭 하나) |
 | `layer` | 전체 계층 | `L1` · `L2` · `L3` · `L3a` · `L4` · `L5`. `view`를 생략하면 선택한 계층부터 연다 |
-| `run` | `auto` | Run 보기의 Run. 같은 프로젝트의 Run ID 또는 자동 선택 |
-| `refreshSeconds` | `run` 10 · `layers` 30 | 5~600 |
+| `run` | `auto` | Run 보기와 감독 현황의 Run. 같은 프로젝트의 Run ID 또는 자동 선택 |
+| `refreshSeconds` | `run` 10 · `supervision` 15 · `layers` 30 | 5~600 |
 | `profile` · `project` · `stateDir` · `specsDir` · `repo` · `orchestrator` | 없음 | 대상 프로젝트. 위 절 |
 | `manual` | `[]` | 층 보기에 손으로 적는 행 |
 
@@ -202,13 +232,18 @@ orca 플러그인 API 에는 Run · Task · 게이트 조회가 없다. 그래�
 | 워커 카드 | `task-list --full` 의 dispatched Task, `worker-list`, `worker-show`, `terminal read --limit N` |
 | 게이트 | `gate-list --status pending --full`, 판정 요청을 저장한 뒤 `orchestration send`로 감독에게 알림 |
 | 감독 카드 | 영수증의 `new_session` → `agent show`. 영수증이 없으면 `agent list` |
+| 감독 현황의 러너 · 게이트 | Run 보기와 같은 명령. 터미널 출력은 읽지 않는다 |
+| 감독 현황의 메시지 | `inbox --run <run> --limit 300 --full`. 워커와 Task 의 연결 · 감독 처리 표시는 `<state_dir>/orca-ledger.json` |
+| 감독 현황의 감독 세션 | 감독 카드와 같다. 못 찾았거나 인계 뒤에 다른 채팅이 러너에게 메시지를 보냈으면 그 메일의 보낸 쪽 세션 → `agent show` |
 | 터미널 열기 | `terminal switch` |
 | 감독 세션으로 이동 | `worktree activate --worktree id:<worktreeId>` |
 | 보드 열기 | `plugin list`에서 설치 식별자를 찾고 `plugin open --editor`로 파일 열기 |
 | 층 보기 PR 상태 | `gh pr view <번호> -R <repo> --json number,state,mergedAt` |
 
 - CLI 프로세스 하나가 Electron(약 75MB)이라 orca · gh 를 합쳐 동시에 4개까지만 띄운다.
-- 같은 Run 의 스냅샷 요청이 3초 안에 겹치면 한 번만 만든다.
+- 같은 Run 의 스냅샷 요청이 3초 안에 겹치면 한 번만 만든다. 감독 현황도 같다.
+- 감독 현황은 스냅샷 하나를 만드는 동안 같은 CLI 호출(`task-list` · `worker-list`)을 한 번만 한다.
+- inline Run 의 감독 현황은 `<state_dir>/runs/<run>` 의 `run.json` · `tasks` · `workers` · `messages` · `gates` 파일을 읽고 Orca CLI 를 부르지 않는다.
 - `task-list` 를 읽지 못하면 Run 보기는 이전 화면을 그대로 두고 오류를 위에 보인다.
 
 ## 제한
@@ -216,7 +251,10 @@ orca 플러그인 API 에는 Run · Task · 게이트 조회가 없다. 그래�
 - 워커 카드의 터미널은 텍스트 스냅샷이다. 카드 안에서 입력할 수 없다.
 - orca 는 오케스트레이션 이벤트를 플러그인에 주지 않는다. 보드는 주기 갱신과 `agent.status.changed` 로 다시 읽는다.
 - 러너 워커 안의 단계 역할(서브에이전트) 진행은 orca 가 모른다. 카드에는 터미널 마지막 줄로만 보인다. 층 보기는 state/v1 `stage` 로 보인다.
-- CLI JSON 모양은 orca 판이 바뀌면 달라질 수 있다. 확인한 판: orca 1.4.288.
+- CLI JSON 모양은 orca 판이 바뀌면 달라질 수 있다. 확인한 판: orca 1.4.288. `inbox` 는 1.4.312 에서 확인했다.
+- 감독이 `reply` · `send` 명령으로 보낸 메일에는 보낸 세션이 없다. 그래서 영수증 없이 다시 연 감독 세션은, 채팅에서 러너에게 바로 메시지를 보낸 적이 있을 때만 찾는다.
+- 감독 현황은 Run 의 최근 메일 300개에서 메시지를 찾는다. 그보다 앞선 메시지는 보이지 않는다.
+- 감독 세션으로 이동은 워크스페이스를 띄운다. 채팅 탭을 고르는 명령이 없어 탭은 사람이 고른다.
 - 개인 덮어쓰기는 profile.toml 옆의 `profile.local.toml` 만 읽는다. profile/v1 이 함께 찾는 메인 체크아웃의 개인 파일과 `AW_PROFILE_LOCAL` 은 읽지 않는다. 그 값이 필요하면 보드 파일이나 설정에 직접 적는다. 계층별 런타임과 모델, effort도 같다. profile 이 워크트리 안에 있으면 보드가 고친 값은 그 워크트리에만 적용되고, `AW_PROFILE_LOCAL` 을 쓰면 그 파일의 값이 보드가 고친 값을 이긴다.
 - 확장자는 `.awboard` 다. 다른 플러그인과 확장자가 겹치지 않게 골랐다.
 
@@ -247,10 +285,12 @@ orca plugin check . --json
 | `src/layers/specs.ts` | L1 명세 · L2 작업 항목 연결 · L5 기록 |
 | `src/layers/items.ts` | L3 러너 · L3a 단계 역할 · L4의 현재 단계, 종료 항목 |
 | `src/layers/supervision.ts` | L4의 판정 대기 질문과 대기열 |
+| `src/supervision.ts` | 감독 현황 스냅샷. ledger 표 · Orca 메일 · inline 메시지 파일 읽기 |
 | `src/cli.ts` | orca · gh 허용 목록과 동시 실행 제한 |
 | `src/model-settings.ts` · `src/model-files.ts` | 계층별 런타임 · 모델 · effort 읽기, 선택지, 개인 파일 한 칸 고치기 |
 | `src/worker.ts` | 요청 처리 · 캐시 · 상태 표시줄 |
 | `editor/config.ts` · `editor/board.ts` | 보드 파일 해석, 보기 전환과 갱신 |
 | `editor/layers.ts` · `editor/run.ts` · `editor/ui.ts` | 계층별 현황, Run 화면, 공통 화면 요소 |
+| `editor/supervision.ts` | 감독 현황의 감독 세션 줄, 러너 섹션, 섹션 · 탭 전환 |
 | `editor/models.ts` | 계층 카드의 요약과 계층 상세의 런타임 · 모델 · effort 선택 상자 |
 | `editor/styles.ts` | Orca 테마와 화면 너비에 따라 달라지는 보드 스타일 |

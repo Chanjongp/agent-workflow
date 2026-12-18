@@ -10,6 +10,7 @@ import { assembleLayers, gatherLayers, parseManual, type LayersSnapshot, type Pr
 import { buildSnapshot, buildSummary, SAFE_ID, worktreeIdOf, type BoardSnapshot, type BoardSummary, type ReadText } from './model'
 import { loadModelSettings, saveModelChange } from './model-files'
 import { parseChange } from './model-settings'
+import { buildSupervision, type SupervisionSnapshot } from './supervision'
 import { PROJECT_REQUIRED, expandHome as expandWith, parseTargetFields, parseToml, resolveTarget, type ProfileRead, type Target, type TargetFields } from './target'
 import './protocol'
 
@@ -53,6 +54,8 @@ let timer: ReturnType<typeof setInterval> | null = null
 let lifetime = new AbortController()
 /** 읽는 중이면 settledAt 은 null. 끝난 뒤 SNAPSHOT_REUSE_MS 동안 같은 결과를 돌려준다. */
 const inflight = new Map<string, { settledAt: number | null; promise: Promise<BoardSnapshot> }>()
+/** 감독 현황 스냅샷. Run 보기와 같은 규칙으로 겹친 요청을 한 번만 만든다. */
+const supervisionInflight = new Map<string, { settledAt: number | null; promise: Promise<SupervisionSnapshot> }>()
 
 export function expandHome(path: string): string {
   return expandWith(path, homedir())
@@ -257,6 +260,36 @@ function snapshotFor(s: Settings, target: Target, run: string): Promise<BoardSna
   return promise
 }
 
+function supervisionFor(s: Settings, target: Target, run: string): Promise<SupervisionSnapshot> {
+  const key = JSON.stringify([run, s.orcaPath, target])
+  for (const [k, v] of supervisionInflight) {
+    if (v.settledAt !== null && Date.now() - v.settledAt >= SNAPSHOT_REUSE_MS) {
+      supervisionInflight.delete(k)
+    }
+  }
+  const hit = supervisionInflight.get(key)
+  if (hit && (hit.settledAt === null || Date.now() - hit.settledAt < SNAPSHOT_REUSE_MS)) {
+    return hit.promise
+  }
+  const promise = buildSupervision(
+    { exec: exec(s), readText, listDir },
+    { run, project: target.project, stateDir: target.stateDir, orchestrator: target.orchestrator, now: Date.now() }
+  ).then((snap) => ({ ...snap, errors: [...target.notes, ...snap.errors] }))
+  const entry: { settledAt: number | null; promise: Promise<SupervisionSnapshot> } = { settledAt: null, promise }
+  supervisionInflight.set(key, entry)
+  promise.then(
+    () => {
+      entry.settledAt = Date.now()
+    },
+    () => {
+      if (supervisionInflight.get(key) === entry) {
+        supervisionInflight.delete(key)
+      }
+    }
+  )
+  return promise
+}
+
 export default function activate(orca: OrcaWorkerApi): void {
   lifetime = new AbortController()
 
@@ -268,6 +301,15 @@ export default function activate(orca: OrcaWorkerApi): void {
     // 설정의 run 은 설정 프로젝트의 Run 이다. 보드 파일이 다른 프로젝트를 정하면 쓰지 않고 자동으로 고른다.
     const fallback = board.profile || board.project ? 'auto' : s.run
     return snapshotFor(s, target, requested && requested !== 'auto' ? requested : fallback)
+  })
+
+  orca.panels.handle('board.supervision', async (input) => {
+    const s = await readSettings(orca)
+    const board = parseTargetFields(input?.target)
+    const target = await targetFor(s, board)
+    const requested = input?.run
+    const fallback = board.profile || board.project ? 'auto' : s.run
+    return supervisionFor(s, target, requested && requested !== 'auto' ? requested : fallback)
   })
 
   orca.panels.handle('board.layers', async (input) => {
@@ -403,6 +445,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 export function deactivate(): void {
   lifetime.abort()
   inflight.clear()
+  supervisionInflight.clear()
   layersCache = null
   if (timer) {
     clearInterval(timer)

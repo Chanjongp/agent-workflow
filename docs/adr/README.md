@@ -14,7 +14,7 @@
 | [0010](0010-change-intent-records.md) | L5 기록은 ADR 과 변경 의도 기록(CIR) 두 가지 | 승인 |
 | [0011](0011-personal-profile-override.md) | 개인 값은 profile.local.toml 로 덮어쓴다 | 승인 |
 | [0013](0013-orca-orchestrator.md) | orca 오케스트레이터 어댑터를 구현한다 | 승인 |
-| [0014](0014-orca-board-plugin.md) | orca 보드 플러그인을 저장소 안 `.orca-plugin/` 에 둔다 | 일부 대체됨(→ 0026, 0027) |
+| [0014](0014-orca-board-plugin.md) | orca 보드 플러그인을 저장소 안 `.orca-plugin/` 에 둔다 | 일부 대체됨(→ 0026, 0027, 0036) |
 | [0015](0015-github-tracker-write-adapter.md) | github 트래커 쓰기 어댑터 1단계를 구현한다 | 승인 |
 | [0016](0016-handoff-hook.md) | 인계 측정을 런타임 훅으로 강제한다 | 승인 |
 | [0017](0017-screen-draft-earlier.md) | 화면 초안 대조를 implement · review 로 앞당긴다 | 승인 |
@@ -36,6 +36,7 @@
 | [0033](0033-tracker-publish-policy.md) | 원격 게시 글을 검사하고 담당자와 보드, 작성 규칙을 설정한다 | 승인 |
 | [0034](0034-gate-eval-and-host-bindings.md) | 판정된 게이트로 자동 판정 정책을 재생하고, 정기 실행은 교체할 수 있는 호스트 바인딩으로 붙인다 | 승인 |
 | [0035](0035-review-gate-round-and-origin.md) | R 게이트에 리뷰 회차와 출처를 남긴다 | 승인 |
+| [0036](0036-board-supervision-view.md) | Orca 보드에 감독 현황 보기를 더한다 | 승인 |
 | [0037](0037-bottleneck-metrics.md) | 남은 기록으로 병목을 재고, 다시 받기 횟수를 상태에 센다 | 승인 |
 
 0012 는 비어 있는 번호다.

@@ -2,7 +2,7 @@
 import type { BoardSnapshot, GateRow, Health, QueueRow, RecentRow, SupervisorCard, WorkerCard } from '../src/model'
 import { ago, dataTable, empty, h, heading, icon, type Child } from './ui'
 
-const HEALTH_LABEL: Record<Health, string> = {
+export const HEALTH_LABEL: Record<Health, string> = {
   working: '작업 중',
   idle: '쉬는 중',
   needs: '입력 대기',
@@ -11,7 +11,7 @@ const HEALTH_LABEL: Record<Health, string> = {
   unknown: '확인 불가'
 }
 
-const AGENT_STATE_LABEL: Record<string, string> = {
+export const AGENT_STATE_LABEL: Record<string, string> = {
   working: '작업 중',
   waiting: '입력 대기',
   blocked: '막힘',
@@ -69,7 +69,8 @@ function renderSupervisor(snap: BoardSnapshot, now: number): HTMLElement {
 }
 
 function renderWorker(
-  w: WorkerCard, now: number, focusNote: string | undefined, focusTerminal: (w: WorkerCard) => void
+  w: WorkerCard, now: number, focusNote: string | undefined,
+  focusTerminal: (w: { taskId: string; terminal: string | null }) => void
 ): HTMLElement {
   const note = focusNote ?? w.tailNote
   let button: HTMLElement | null = null
@@ -140,7 +141,7 @@ export function renderRun(
   now: number,
   loading: boolean,
   focusNote: ReadonlyMap<string, string>,
-  focusTerminal: (w: WorkerCard) => void
+  focusTerminal: (w: { taskId: string; terminal: string | null }) => void
 ): Child[] {
   const parts: Child[] = []
   if (snap && snap.errors.length > 0) {

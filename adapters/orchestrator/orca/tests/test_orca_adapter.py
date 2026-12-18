@@ -142,6 +142,21 @@ class RunTest(OrcaTestBase):
         create = next(c for c in self.fake()["calls"] if c[0] == "run-create")
         self.assertIn("--environment", create)
 
+    def test_open_and_use_record_the_coordinator_session(self):
+        ledger = self.prof["paths"]["state_dir"] + "/orca-ledger.json"
+        read = lambda: json.loads(Path(ledger).read_text(encoding="utf-8"))["coordinators"]  # noqa: E731
+        first = read()[self.run]
+        self.assertEqual(first["session"], "s-1")
+        self.b.run_use(self.run)
+        self.assertEqual(read()[self.run], first, "같은 세션이 다시 이으면 since 를 바꾸지 않는다")
+        self.backend("s-2").run_use(self.run)
+        self.assertEqual(read()[self.run]["session"], "s-2", "넘겨받은 세션이 감독이다")
+        Path(ledger).write_text(json.dumps({"coordinators": ["broken"]}), encoding="utf-8")
+        self.backend("s-2").run_use(self.run)
+        self.assertEqual(read()[self.run]["session"], "s-2", "손상된 칸은 새로 만든다")
+        self.backend(None).run_use(self.run)
+        self.assertEqual(read()[self.run]["session"], "s-2", "세션 ID 를 모르면 기록을 바꾸지 않는다")
+
     def test_other_project_runs_are_not_ours(self):
         self.fake_call("run-create", "--objective", "todo 이전 감독")
         other = next(r for r, v in self.fake()["runs"].items() if v["objective"] == "todo 이전 감독")

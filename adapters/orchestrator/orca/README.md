@@ -165,6 +165,7 @@ orca 위에서는 새 세션을 orca 탭으로 띄운다. 런타임 어댑터(cl
 | 답 메일 | `reply` 는 `type: status`, `run:<run>` → `dispatch:<ctx>`, `thread_id` = 질문 ID | `reply` 로 바꾼다. `thread_id` 없는 코디네이터 메일은 `message` |
 | 완료 · 알림 메일 | `worker_done` · `escalation` 의 보낸 쪽은 터미널 핸들이다. Dispatch 는 `payload.dispatchId` | `from` 을 `payload.dispatchId` 로 읽는다. `escalation` 과 시스템 핸들(`orca_…`)이 보낸 메일은 `notice` · `auto: true` |
 | 처리함 · 답 보낸 시각 | 메일 `read` 는 배달 표시라 감독 처리와 다르다. 게이트에 `answered_at` 칸이 없다 | `<state_dir>/orca-ledger.json` 의 `handled` · `answered` 에 둔다 |
+| 감독 세션 | `run-show` 의 `coordinator_handle` 이 비어 있다 | `run open` · `run use` 가 성공하면 그 세션 ID 와 시각을 `orca-ledger.json` 의 `coordinators.<run>` 에 둔다. 보드의 감독 현황이 읽는다 |
 | 게이트 필드 | 게이트는 `id` · `task_id` · `status` · `question` · `options`(JSON 글) · `resolution` · `resolved_at` · `created_at` 뿐이다 | 게이트마다 stage `gate` 인 담는 Task 를 만들고, spec 끝 `<!-- aw:gate {…} -->` 에 gate/v1 필드를 둔다. 판정하면 담는 Task 를 `completed` 로 닫는다 |
 | 워커 Task 상태 | orca 가 워커 Task 를 관리한다 | 질문 게이트를 만들어도 워커 Task 를 `blocked` 로 바꾸지 않는다. 감독 게이트(approval · security · merge …)의 Task 만 `blocked` 로 둔다 |
 | 기동 명세의 `TASK` 줄 | 스펙은 만든 뒤 고칠 수 없다 | `TASK` 줄 없이 만들고, 읽을 때 Task ID 로 넣는다. `aw task create --spec <파일>` 은 그 글을 파일에 다시 쓴다 |

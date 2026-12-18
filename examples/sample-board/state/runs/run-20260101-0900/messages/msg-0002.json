@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "msg-0002",
+  "run": "run-20260101-0900",
+  "type": "message",
+  "from": "coordinator",
+  "to": "wrk-0001",
+  "thread": null,
+  "subject": "APPROVED",
+  "created_at": "2026-01-01T09:04:30Z",
+  "handled": false,
+  "handled_at": null,
+  "auto": false,
+  "outcome": null,
+  "body": "APPROVED W-0001 plan 1 — 승인된 계획으로 구현을 시작한다",
+  "task": "task-0001"
+}

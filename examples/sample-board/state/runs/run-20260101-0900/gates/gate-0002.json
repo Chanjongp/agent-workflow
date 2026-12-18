@@ -1,0 +1,21 @@
+{
+  "id": "gate-0002",
+  "kind": "decision",
+  "source": "worker",
+  "item": "W-0001",
+  "stage": "implement",
+  "qid": "ask-0002",
+  "question_id": "D-2",
+  "task": "task-0001",
+  "question": "decision W-0001 D-2 완료를 되돌리는 버튼 문구도 함께 바꿀까 — 권장 1 — 요청 범위는 완료 버튼 하나다",
+  "options": [
+    "그대로 둔다",
+    "함께 바꾼다"
+  ],
+  "recommend": 1,
+  "card": "STAGE: implement W-0001 할 일 완료 버튼 문구 바꾸기\nCARD done | 완료 버튼 문구 상수를 바꿨다\nCARD why_ask | 요청에 되돌리기 버튼 문구가 없다\nCARD evidence | none\nCARD rollbacks | 0 · handoff 0\nD-2 | 완료를 되돌리는 버튼 문구도 함께 바꿀까 | 1) 그대로 둔다 / 2) 함께 바꾼다 | 1 | 요청 범위는 완료 버튼 하나다 | 1 → 문구 1개 / 2 → 문구 2개",
+  "created_at": "2026-01-01T09:05:00Z",
+  "status": "pending",
+  "resolution": null,
+  "resolved_at": null
+}

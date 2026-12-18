@@ -1,6 +1,6 @@
 # 0014 orca 보드 플러그인을 저장소 안 `.orca-plugin/` 에 둔다
 
-- 상태: 일부 대체됨(3번 → [0026](0026-board-gate-decisions.md) · [0027](0027-board-model-settings.md)) · 2026-12-11
+- 상태: 일부 대체됨(3번 → [0026](0026-board-gate-decisions.md) · [0027](0027-board-model-settings.md) · [0036](0036-board-supervision-view.md)) · 2026-12-11
 
 ## 맥락
 

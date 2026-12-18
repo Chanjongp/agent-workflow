@@ -11,6 +11,8 @@ const ALLOWED: readonly (readonly [string, string])[] = [
   ['orchestration', 'gate-list'],
   ['orchestration', 'worker-list'],
   ['orchestration', 'worker-show'],
+  // 감독 현황의 메시지. inbox 는 메일을 처리됨으로 바꾸지 않는다(소비형 읽기는 check 다).
+  ['orchestration', 'inbox'],
   ['terminal', 'read'],
   ['terminal', 'switch'],
   ['agent', 'show'],

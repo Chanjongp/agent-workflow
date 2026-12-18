@@ -3,6 +3,7 @@ import type { LayersSnapshot } from './layers'
 import type { BoardSnapshot } from './model'
 import type { GateDecisionInput, GateDecisionResult } from './gate-decisions'
 import type { ModelChange, ModelSettings } from './model-settings'
+import type { SupervisionSnapshot } from './supervision'
 import type { TargetFields } from './target'
 
 export interface FocusResult {
@@ -14,6 +15,8 @@ declare module 'orca' {
   interface PluginRequests {
     /** 고른 Run(없으면 대상 프로젝트의 첫 Run)의 감독 · 워커 · 대기 Task 스냅샷. target 은 보드 파일의 대상 키다. */
     'board.snapshot': { input: { run?: string; target?: TargetFields }; output: BoardSnapshot }
+    /** 감독 현황: 감독 세션과 러너별 단계 · ledger · 메시지 · 게이트. 읽기만 한다. */
+    'board.supervision': { input: { run?: string; target?: TargetFields }; output: SupervisionSnapshot }
     /** 워커 터미널 탭을 Orca 화면에 띄운다. */
     'board.focus': { input: { terminal: string }; output: FocusResult }
     /** 감독 채팅이 열린 워크스페이스를 Orca 화면에 띄운다. 채팅 탭 자체를 고르는 API 는 없다. */

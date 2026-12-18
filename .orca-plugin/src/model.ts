@@ -59,7 +59,8 @@ export interface SupervisorCard {
   launchedAt: string | null
   model: string | null
   effort: string | null
-  source: 'receipt' | 'title'
+  /** receipt = 인계 영수증, title = 채팅 제목, mail = 러너에게 메시지를 보낸 채팅, run = Run 을 열거나 이은 세션의 기록(inline 은 run.json 의 coordinator, orca 는 orca-ledger.json 의 coordinators). */
+  source: 'receipt' | 'title' | 'mail' | 'run'
   /** 감독 채팅이 열린 워크스페이스(`<repo id>::<절대 경로>`). 감독 세션으로 이동 버튼이 이 값을 연다. */
   worktreeId: string | null
 }
@@ -383,7 +384,7 @@ function byCreated(a: Rec, b: Rec): number {
   return (parseTime(a.created_at) ?? 0) - (parseTime(b.created_at) ?? 0)
 }
 
-function taskListArgs(runId: string): string[] {
+export function taskListArgs(runId: string): string[] {
   return ['orchestration', 'task-list', '--run', runId, '--json', '--full']
 }
 
@@ -391,7 +392,7 @@ function pendingGateArgs(runId: string): string[] {
   return ['orchestration', 'gate-list', '--run', runId, '--status', 'pending', '--json', '--full']
 }
 
-function workerListArgs(runId: string): string[] {
+export function workerListArgs(runId: string): string[] {
   return ['orchestration', 'worker-list', '--run', runId, '--limit', '100', '--json']
 }
 
