@@ -62,7 +62,7 @@ zone = "Asia/Seoul"
 | `paths.authoring_rules` | `[]` | L2 · analyze | UTF-8 작성 규칙 파일 목록. 프로젝트 루트 기준 상대 경로나 절대 경로, 홈 경로를 쓴다. 개인 파일의 상대 경로 기준은 아래 검사 절을 따른다 |
 | `tracker.public_forbidden` · `tracker.public_allow` | 각각 `[]` | 원격 쓰기 래퍼 | 줄에서 찾는 정규식과 예외 정규식. 예외는 시스템 경로, 추가 규칙, 명세 로컬 표기의 일치 부분 전체에만 적용한다 |
 | `tracker.github.spec_labels` | `true` | 어댑터(github) | 명세와 단계 라벨을 읽고 쓴다 |
-| `tracker.github.assignees` | `[]` | 어댑터(github) | 생성 때 지정할 계정 목록. `@me`는 실행 계정이다 |
+| `tracker.github.assignees` | `[]` | 어댑터(github) | 이슈와 PR 을 만들 때 지정할 계정 목록. `@me`는 실행 계정이다 |
 | `tracker.github.project` | 없음 | 어댑터(github) | 소유자 `owner`, 양의 정수 `number`, 단일 선택 필드 `field`(기본 `Status`), 상태별 옵션 이름 `map`을 둔다. `open`은 필수, `in_progress`, `done`, `closed`는 선택이다 |
 | `tracker.kind` | `local` | 모두 · 어댑터 | `local` · `github` |
 | `tracker.hierarchy` | `["feature", "task"]` | L2 · analyze | 작업 항목 계층. 소문자 낱말, 겹치지 않음 |

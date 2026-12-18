@@ -9,6 +9,10 @@
 
 `0.x` 동안에는 minor 버전에서 core 를 깨는 변경을 할 수 있다. 그 변경은 이 파일에 옮기는 방법과 함께 쓴다.
 
+## 다음 워크플로 릴리스
+
+- GitHub 트래커가 PR 을 만들 때도 `tracker.github.assignees` 로 담당자를 지정한다. 지정에 실패하면 PR 은 그대로 두고 `WARN=assignee-partial` 로 알린다([ADR 0033](docs/adr/0033-tracker-publish-policy.md)).
+
 ## v0.1.2 — 2026-12-14
 
 `board-v0.1.2` 와 함께 올린다. 이전 워크플로는 `runtime.layers` 가 있는 profile 을 거부하고 보드의 OTHERS 요청을 읽지 못한다. 업데이트한 뒤 대상 프로젝트에서 `setup-project update` 로 역할 정의와 훅을 다시 만든다.

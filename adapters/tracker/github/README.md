@@ -58,7 +58,7 @@ github 이슈는 frontmatter 가 없다. 같은 필드를 이슈의 구조화 �
 | `edit_comment`(첨부 있음) | 거부: `4 attach-edit-unsupported` | gh 로 첨부를 붙여 댓글을 고치는 방법은 `--edit-last` 뿐이다. 내 마지막 댓글인지 확인한 뒤 `--edit-last` 를 부르기 전에 같은 계정이 댓글을 달면 그 댓글을 덮는다. 호출자는 새 기록을 달고 `NOT_DONE` 에 적는다 |
 | `check_ac` · `set_decision` | 래퍼 안에서 원격 본문 받기 → 줄 바꾸기 → 본문 규칙 검사 → 다시 받아 같은지 확인 → `gh issue edit` | 계약의 규칙(빈 칸만 채움, 이미 체크면 거부)을 래퍼가 지킨다. 다시 받은 본문이 다르면 `3 conflict` |
 | `set_status` | 이슈 REST 상태와 라벨, 보드 상태를 따로 조회하고 변경 | `MARK`와 `BOARD`, `WARN`을 확인한다 |
-| `create_change` | 원격 ref 대조 후 `POST repos/<r>/pulls` | 키당 한 건이다. 기준 브랜치는 `vcs.base_branch`다 |
+| `create_change` | 원격 ref 대조 후 `POST repos/<r>/pulls` → `POST repos/<r>/issues/<n>/assignees` | 키당 한 건이다. 기준 브랜치는 `vcs.base_branch`다. 담당자는 `tracker.github.assignees`를 따른다 |
 | `link` | 본문 재조회 후 필요한 연결 줄만 추가한다 | `closes`는 `closedByPullRequestsReferences`도 확인한다. `refs`의 `LINKED=yes`는 본문 참조만 뜻한다 |
 | `change_status` | `gh api graphql`로 PR과 마지막 커밋을 읽는다 | HEAD가 다르면 검사 결과는 `unknown`이다 |
 | `changed_files` | PR 파일 REST 목록을 `--paginate --slurp`로 읽는다 | 총 파일 수와 중복, 조회 전후 기준과 머리 SHA를 확인한다 |
@@ -82,6 +82,7 @@ github 이슈는 frontmatter 가 없다. 같은 필드를 이슈의 구조화 �
 
 - `aw tracker preflight`는 보드 소유자와 번호, 단일 선택 필드와 옵션 이름을 조회한다. OAuth 범위가 보이면 쓰기 범위도 검사한다. 조회만으로 실제 쓰기 성공을 보장하지 않는다.
 - 이슈를 만들기 전에 지정 가능한 계정을 끝까지 조회한다. `@me`는 실행 계정으로 바꾼다. 빠진 계정은 `assignee-missing`과 수로 알린다. 목록 조회 자체가 실패하면 생성하지 않는다.
+- PR 도 같은 목록으로 담당자를 지정한다. PR 을 만든 뒤 지정하므로, 목록 조회나 지정이 실패해도 PR 을 다시 만들지 않고 `WARN=assignee-partial`로 알린다. 사람이 PR 화면에서 담당자를 직접 단다.
 - `spec_labels = false`면 연결 라벨을 읽거나 올리지 않는다. 기존 라벨은 삭제하지 않는다. 상태와 명세에서 연결을 복구한다. 명세를 찾지 못하거나 로컬 표기 목록이 없으면 생성 때 `no-local-terms`를 알린다.
 - [Projects API](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)로 이슈를 추가한 뒤 상태를 따로 쓴다. 필드와 옵션은 이름으로 찾는다. 최초 배치는 빈 상태만 채운다. 누군가 바꾼 값이 있으면 보존한다.
 - 생성 때 `board-partial`이면 이슈를 다시 만들지 않는다. 감독은 `aw tracker show <ID>`로 현재 상태를 먼저 확인한다. 여전히 열려 있고 배치가 빠졌으면 `aw tracker status <ID> open --board-only --key <KEY> --role supervisor`로 보충한다. 생성한 키를 쓴다. L2가 만든 항목의 키는 명세 ID다.

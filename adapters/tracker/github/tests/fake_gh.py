@@ -172,6 +172,12 @@ def api(st: dict, argv: list[str]) -> int:
         if rest[2:] == ["dependencies", "blocked_by"]:
             print(json.dumps([[st["issues"][dep] for dep in i["deps"]]]))
             return 0
+        if rest[2:] == ["assignees"] and method == "POST":
+            if st.get("fail_assign"):
+                return fail("assign denied")
+            i["assignees"] = [v.split("=", 1)[1] for v in opts(argv, "-f") if v.startswith("assignees[]=")]
+            print(json.dumps(i))
+            return 0
         if rest[2:3] == ["labels"]:
             if method == "POST":
                 i["labels"].append({"name": fields["labels[]"]})

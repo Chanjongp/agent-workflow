@@ -835,7 +835,22 @@ class GithubTracker(TrackerBase):
             self._journal_add(key, role, "create_change", "change", change, location=url)
             if (result.get("head") or {}).get("sha") != fields["branch.oid"]:
                 raise TrackerError(3, "head-moved", "PR 생성 도중 머리가 바뀌었다", CHANGE=change)
-            return {"CHANGE": change, "LOCATION": url, "RELATION": relation or "none"}
+            out = {"CHANGE": change, "LOCATION": url, "RELATION": relation or "none"}
+            warning = self._assign_change(change)
+            if warning:
+                out["WARN"] = warning
+            return out
+
+    def _assign_change(self, change: str) -> str | None:
+        # PR 은 이미 만들어졌으므로 담당자 지정 실패는 경고로만 알린다.
+        try:
+            assigned, missing = self._assignees()
+            if assigned:
+                self._api(f"repos/{self.repo}/issues/{change}/assignees", "-X", "POST",
+                          *[arg for name in assigned for arg in ("-f", f"assignees[]={name}")])
+        except TrackerError:
+            return "assignee-partial"
+        return f"assignee-missing({missing})" if missing else None
 
     def link(self, *, key: str, role: str, change: str, item: str, relation: str = "closes") -> dict:
         self._need(key, role)

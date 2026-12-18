@@ -753,6 +753,32 @@ class DeliveryTest(GithubTrackerTestBase):
         self.set_remote_body(body + "추가", n="43")
         self.assertTrackerError(3, "conflict", self.t.push_body, key="42", role="ship", rid="43", body=body)
 
+    def create_pushed_change(self, assignees=None, **fake):
+        git = ["git", "-C", str(self.repo)]
+        subprocess.run([*git, "init", "-q", "-b", "topic"], check=True)
+        subprocess.run([*git, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "--allow-empty", "-qm", "fixture"], check=True)
+        self.set_state("42", item_id="42", branch="topic", workspace=str(self.repo))
+        sha = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+        self.write_fake({**self.fake(), "sha": sha, **fake})
+        if assignees is not None:
+            self.prof["tracker"].setdefault("github", {})["assignees"] = assignees
+        return self.t.create_change(key="42", role="ship", item="42", title="문구", branch="topic", body="설명")
+
+    def test_change_assignees_follow_profile(self):
+        out = self.create_pushed_change(["@me", "missing"])
+        self.assertEqual((out["CHANGE"], out["WARN"]), ("43", "assignee-missing(1)"))
+        self.assertEqual(self.fake()["issues"]["43"]["assignees"], ["me"])
+
+    def test_change_assignment_failure_is_warning(self):
+        out = self.create_pushed_change(["@me"], fail_assign=True)
+        self.assertEqual((out["CHANGE"], out["WARN"]), ("43", "assignee-partial"))
+        self.assertEqual([j["op"] for j in self.journal()], ["create_change"])
+
+    def test_change_without_assignees_skips_assignment(self):
+        out = self.create_pushed_change(fail_assign=True)
+        self.assertNotIn("WARN", out)
+
     def test_refs_cannot_silently_close_an_issue(self):
         for body in ("Fixes #42", "Closes o/r#42", "Resolves: #42"):
             self.assertTrackerError(4, "relation-conflict", self.t.create_change, key="42", role="ship",
