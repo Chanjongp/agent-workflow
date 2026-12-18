@@ -222,6 +222,9 @@ tbody th { font-weight: 400; }
 .sup-block { display: grid; gap: 8px; align-content: start; }
 .sup-block h3 { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--dim); font-weight: 600; }
 .sup-block p { margin: 0; }
+/* ledger 표는 열이 다섯이라 한 줄을 다 쓴다. 시각 · 단계 · 상태 값은 낱말 가운데에서 끊지 않는다. */
+.sup-grid > .sup-block:first-child { grid-column: 1 / -1; }
+.sup-block .data th:nth-child(-n+3), .sup-block .data td:nth-child(-n+3) { white-space: nowrap; }
 .msgs, .sup-gates { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .msg { padding: 8px 12px; border: 1px solid var(--thin); border-left: 3px solid var(--slate); border-radius: 6px; background: var(--bg); }
 .msg-down { border-left-color: var(--accent); }
