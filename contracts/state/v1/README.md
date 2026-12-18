@@ -59,6 +59,7 @@
 | `review_round` | 선택 | 1 이상 정수 | 마지막 ship 리뷰 회차. 본 흐름에서는 `rollbacks.review + 1` 이다 |
 | `followups` | 선택 | 문자열 목록 | 후속 후보로 돌린 `R-n` 의 질문 칸 |
 | `followups_count` | 선택 | `{comment, security, regenerate, rebase}` 정수 | 되돌림으로 세지 않는 재실행 회차(리뷰 코멘트 · 보안 수정 · 파생 재생성 · 머지 전 정렬). handoff/v1 후속 회차의 `j` 다. `aw state incr` 가 없는 키를 0 에서 만든다 |
+| `reasks` | 선택 | `{analyze, implement, ship, verify, triage}` 정수 | 역할 보고를 다시 받은 횟수. 러너가 보고 꼴 · 산출물 키 · 인계 파일 오류로 `NEXT=reask` 를 낼 때 그 역할 단계의 값을 1 올린다. `triage` 는 분류 머리가 없는 리뷰 지적을 다시 받은 횟수다. 되돌림으로 세지 않고 상한이 없다. 측정(`aw metrics`)에만 쓴다 |
 | `verify_run` | 선택 | 0 이상 정수 | verify 실행 번호 |
 | `verify_last_sha` | 선택 | SHA 또는 null | 마지막 verify 실행 직전의 기대 HEAD. 재실행 범위의 기준점 |
 | `verified_sha` | 선택 | SHA 또는 null | verify 가 끝난 HEAD. verify 를 생략했으면 비운다 |
@@ -156,12 +157,13 @@
 ## 예시
 
 - 정상: `examples/valid/`
-  - `standard-implement-active.json` — standard 경로, implement 중, 검사 게이트 되돌림 1회, 소유 잡음
+  - `standard-implement-active.json` — standard 경로, implement 중, 검사 게이트 되돌림 1회, 다시 받기 1회, 소유 잡음
   - `direct-new-slug-waiting.json` — `new-<slug>` 키, 나중에 생긴 `item_id`, ship 리뷰 2회차에서 게이트 대기
   - `done-released.json` — design 경로에서 온 항목이 끝나 소유를 풀었다
 - 위반: `examples/invalid/` (파일 이름이 거부 이유)
   - `missing-rollbacks.json` — 필수 키 `rollbacks` 가 없다
   - `rollbacks-unknown-key.json` — 되돌림 키 `e2e` 는 v1 에 없다
+  - `reasks-unknown-key.json` — 다시 받기 키 `checks` 는 v1 에 없다(역할 단계와 `triage` 만 쓴다)
   - `bad-stage.json` — 단계 값 `decisions` 는 v1 에 없다
   - `active-without-owner.json` — `active` 인데 소유가 없다
   - `done-keeps-owner.json` — 끝났는데 소유를 풀지 않았다

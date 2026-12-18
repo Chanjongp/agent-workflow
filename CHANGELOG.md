@@ -11,6 +11,7 @@
 
 ## 다음 워크플로 릴리스
 
+- 병목 측정을 더한다: `aw metrics [key …]` 가 상태 · ledger · 게이트 스냅숏 · 사용량 기록을 읽어 게이트 대기, 되돌림, 다시 받기, 단계별 시간, 토큰을 낸다. state/v1 선택 칸 `reasks` 를 더하고, 러너가 `NEXT=reask` 를 낼 때 그 값을 올린다. 기존 상태 파일은 그대로 유효하다([ADR 0037](docs/adr/0037-bottleneck-metrics.md)).
 - R 게이트에 리뷰 회차와 출처를 남긴다: gate/v1 선택 칸 `review_round` · `origin`(review 게이트에만), 카드 줄 `CARD review`, `aw card --origin [--review-round]`. 러너 절차(review-triage · 코멘트 후속)가 표지를 넘긴다. 기존 게이트 레코드는 그대로 유효하다([ADR 0035](docs/adr/0035-review-gate-round-and-origin.md)).
 - 게이트 eval 과 검증기 후보 제안을 더한다: `aw eval gates|pool|show|candidates add`, 확장 스킬 `record-eval`, 판정 정책 `runner.TriagePolicy`(기본값은 지금 표와 같다)([ADR 0034](docs/adr/0034-gate-eval-and-host-bindings.md)).
 - 정기 실행을 호스트 바인딩으로 붙인다: profile `eval.bindings`(개인 파일에도 쓸 수 있다), `aw eval bind plan|apply`, 호스트 어댑터 `orca-bot` · `cron`. 기존 profile 은 그대로 쓴다.

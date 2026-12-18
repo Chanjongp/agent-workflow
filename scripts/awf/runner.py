@@ -383,6 +383,7 @@ def apply_report(prof: dict, key: str, text: str, *, stage: str | None = None, s
         errors.append("ARTIFACTS range_diff 는 same · changed 다")
     if errors:
         out.update(status=rep.status or "invalid", next="reask", errors=errors, exit=1)
+        count_reask(prof, key, stage or rep.stage, run_key)
         return out
 
     st, sg = rep.status, rep.stage
@@ -546,6 +547,18 @@ def _align_done(prof: dict, data: dict, rep: Report, human_merged: bool) -> tupl
     return "done", "", "DONE rebase", "", diff
 
 
+REASK_KEYS = ("analyze", "implement", "ship", "verify", "triage")
+
+
+def count_reask(prof: dict, key: str, stage: str | None, run_key: str | None = None) -> None:
+    """다시 받기(reask) 횟수를 상태 reasks.<단계> 에 센다. 단계 · 되돌림 · ledger 는 고치지 않는다.
+
+    어느 역할의 보고인지 모르면(단계 값이 역할 단계가 아니면) 세지 않는다.
+    """
+    if stage in REASK_KEYS:
+        state_mod.incr(prof, key, f"reasks.{stage}", run_key=run_key)
+
+
 def _apply_handoff(prof, key, data, rep, stage, out, run_key, align=False) -> dict:
     """역할이 인계로 끝났다: 파일 확인 → 연쇄 인계 가드 → 같은 단계를 RESUME_FROM 으로 다시 띄운다."""
     path = Path(rep.handoff).expanduser()
@@ -554,10 +567,12 @@ def _apply_handoff(prof, key, data, rep, stage, out, run_key, align=False) -> di
     out.update(status="handoff")
     if not path.exists():
         out.update(next="reask", errors=[f"인계 파일이 없다: {path}"], exit=1)
+        count_reask(prof, key, sg, run_key)
         return out
     errors = handoff_mod.check(path)
     if errors:
         out.update(next="reask", errors=["인계 파일이 handoff/v1 에 맞지 않는다"] + errors, exit=1)
+        count_reask(prof, key, sg, run_key)
         return out
     same = handoff_mod.files_with_prefix(path.parent, f"{parsed[0]}-{parsed[1]}-h") if parsed else [path]
     limit = int(prof["limits"]["handoff_max_per_stage_round"])
