@@ -164,7 +164,9 @@ def features(gate: dict, *, ref_prefix: str, readable: bool, comment_followups: 
         if origin is None:
             count = (comment_followups or {}).get(str(gate.get("item")))
             origin = "review" if count == 0 else "unknown"
-    rnd = gate.get("round") if isinstance(gate.get("round"), int) else None
+    # R 행은 리뷰 회차(review_round, ADR 0035), 다른 행은 approval · security 를 다시 만든 회차(round)
+    rnd = gate.get("review_round") if qt == "R" else gate.get("round")
+    rnd = rnd if isinstance(rnd, int) else None
     if qt == "R":  # 재생에 쓰는 칸. 자유 글 답(choice 없음)도 재생에서 free 로 센다
         full = recommend is not None and cls is not None and bool(options) and unstated is not None
     else:

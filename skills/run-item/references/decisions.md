@@ -32,7 +32,7 @@
 
 ## 카드와 질문 파일
 
-1. 카드를 만든다: `aw card <key> --stage <단계 또는 kind> --done "<이 단계에서 끝낸 것: ARTIFACTS · CHECKS 요약>" --why "<명세 · 작업 항목 · 설계 문서로 답이 나오지 않는 이유>" --evidence <위치> [--evidence <위치>…] [--auto "<CARD auto_handled 줄>"] > <work_dir>/questions/<n>.md`.
+1. 카드를 만든다: `aw card <key> --stage <단계 또는 kind> --done "<이 단계에서 끝낸 것: ARTIFACTS · CHECKS 요약>" --why "<명세 · 작업 항목 · 설계 문서로 답이 나오지 않는 이유>" --evidence <위치> [--evidence <위치>…] [--auto "<CARD auto_handled 줄>"] [--origin review|change-comment [--review-round <k>]] > <work_dir>/questions/<n>.md`. `--origin` 은 R 질문을 담은 카드에 준다. k 는 지적이 나온 리뷰 회차이고, 주지 않으면 상태의 `rollbacks.review + 1` 로 채운다.
    - `rollbacks` · `handoff` 칸은 상태에서 채워진다. 칸을 비우면 `unverified` 가 된다.
    - `auto_handled` 는 `R` 질문에만 쓴다. 자동 처리가 없으면 넣지 않는다.
    - 카드 칸의 꼴은 [gate/v1 카드](../../../contracts/gate/v1/README.md#카드)가 정한다. 카드는 질문마다 한 벌이다.

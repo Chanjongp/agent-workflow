@@ -1,0 +1,17 @@
+{
+  "id": "gate-0022",
+  "kind": "decision",
+  "source": "worker",
+  "item": "W-0004",
+  "stage": "analyze",
+  "qid": "ask-0003",
+  "question_id": "D-1",
+  "task": "task-0006",
+  "question": "decision W-0004 D-1 잠긴 계정에도 같은 안내를 보일까 — 권장 2 — 잠김은 사용자가 할 행동이 다르다",
+  "options": ["같은 안내", "잠김 안내 따로"],
+  "recommend": 2,
+  "review_round": 1,
+  "origin": "review",
+  "created_at": "2026-12-09T10:20:00+09:00",
+  "status": "pending"
+}

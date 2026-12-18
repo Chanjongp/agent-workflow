@@ -30,7 +30,7 @@ ship 이 리뷰를 받고 지적(`R-n`)을 `needs_decision` 으로 돌려주면,
 
 ## 묻기
 
-1. 카드: `aw card <key> --stage ship --done "리뷰 <k>회차: Major m · Minor n, 자동 처리 <수>" --why "<안이 둘 이상 · 보안 · 정책 · 범위 · 회차 상한 중 해당 이유>" --evidence <전달물 ID> --auto "<triage 의 CARD auto_handled 줄>"`. 자동 처리가 없으면 `--auto` 를 빼고 `auto_handled` 줄을 쓰지 않는다.
+1. 카드: `aw card <key> --stage ship --done "리뷰 <k>회차: Major m · Minor n, 자동 처리 <수>" --why "<안이 둘 이상 · 보안 · 정책 · 범위 · 회차 상한 중 해당 이유>" --evidence <전달물 ID> --auto "<triage 의 CARD auto_handled 줄>" --review-round <triage 의 ROUND> --origin review`. 자동 처리가 없으면 `--auto` 를 빼고 `auto_handled` 줄을 쓰지 않는다. `--review-round` · `--origin` 은 카드에 `CARD review` 줄을 남기고, 게이트를 만들 때 `review_round` · `origin` 칸으로 옮겨진다(게이트 eval 의 재료, ADR 0035).
 2. 질문 줄: `aw triage` 가 낸 게이트 줄을 고치지 않고 붙인다. ship 의 `D` 줄도 같은 질문에 묶는다. 머리를 지우거나 괄호로 바꾸거나 질문 끝으로 옮기지 않는다. 근거: 머리가 없으면 판정자가 심각도를 못 보고, 자동 판정 범위를 다시 정할 때 대상을 셀 수 없다.
 3. 검사 · 보내기 · 턴 끝내기는 [decisions.md](decisions.md#카드와-질문-파일)와 같다.
 4. 답은 `R-1: 1 / R-3: 2` 꼴로 온다. `auto_handled` 의 `R` 은 답에 없다.

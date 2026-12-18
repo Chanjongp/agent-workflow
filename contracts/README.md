@@ -110,7 +110,7 @@ contracts/<이름>/v1/
 - 레코드(JSON): `id` · `kind` · `item` · `stage` · `qid`(같은 질문 묶음) · `question`(전문) · `options`(목록) · `recommend` · `card` · `due` · `created_at` · `status`(`pending` · `resolved`) · `resolution` · `resolved_at` · `source`(`worker` · `supervisor`).
 - `kind`: 워커 질문 `decision`(D) · `input`(Q) · `review`(R) · `design`(DESIGN) · `verify-skip` · `rollback-limit` · `align-conflict` · `handoff-limit`, 감독 게이트 `environment` · `stall` · `approval` · `security` · `merge`. 예약 `ui-pick` · `ui-capture`.
 - 고정 선택지: approval `approve / revise-plan / hold`, environment `fix-myself / skip / abort`, verify-skip `skip / run`, stall `relaunch / inspect / abort`, security `ok / needs-fix / escalate`, merge `merged / hold / apply-review / align`, handoff-limit `continue / split-item / abort`, rollback-limit `once-more / stop`.
-- 카드(텍스트): 첫 줄 `STAGE: <stage 또는 kind> <item>`, 다음 `CARD done | …` · `CARD why_ask | …` · `CARD evidence | <경로 · 위치 목록 또는 none>` · `CARD rollbacks | <0 아닌 키=회차 목록 또는 0> · handoff <n>`, 선택 `CARD auto_handled | <R 목록>`. 빈 값은 `unverified`. 카드가 없으면 인박스는 `card: missing` 으로 보인다.
+- 카드(텍스트): 첫 줄 `STAGE: <stage 또는 kind> <item>`, 다음 `CARD done | …` · `CARD why_ask | …` · `CARD evidence | <경로 · 위치 목록 또는 none>` · `CARD rollbacks | <0 아닌 키=회차 목록 또는 0> · handoff <n>`, 선택 `CARD auto_handled | <R 목록>` · `CARD review | round=<회차> · origin=<출처>`(R 질문 카드, 게이트의 `review_round` · `origin` 으로 옮김). 빈 값은 `unverified`. 카드가 없으면 인박스는 `card: missing` 으로 보인다.
 - 인박스 순위: `0 due_soon`(기한이 `gates.due_soon_days` 안) → `1 worker_waiting` → `2 human_check`. 같은 순위는 기한 → 만든 시각.
 - 중복 방지: 만들기 전에 같은 `qid` + 질문 ID 의 pending 게이트를 찾는다.
 

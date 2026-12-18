@@ -29,7 +29,7 @@ def gate(i, qid="R-1", head="defect/Minor", options=("반영", "다르게 반영
     if status == "resolved":
         g.update({"resolution": res, "resolved_at": "2026-12-01T10:05:00+09:00"})
     if rnd is not None:
-        g["round"] = rnd
+        g["review_round"] = rnd
     return g
 
 

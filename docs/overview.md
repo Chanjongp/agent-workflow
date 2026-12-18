@@ -188,7 +188,7 @@
 
 - 역할이 사람에게 물을 것은 `decision/v1` 줄로 보고한다: `ID | 질문 | 선택지 | 권장 | 근거 | 선택지별 결과`.
 - ID 종류: `D-n`(정책 · 요구사항), `Q-n`(입력 부족, 러너의 상한 · 충돌 질문 포함), `R-n`(리뷰 지적), `DESIGN`(설계 먼저 판정, analyze 만, 혼자).
-- 러너는 질문마다 카드(card: done · why_ask · evidence · rollbacks · 선택 auto_handled)를 붙여 감독에게 보낸다. 근거가 모자라면 게이트를 만들기 **전에** 러너가 역할에게 근거를 더 받는다. 감독은 답을 기다리는 쪽에 판정 말고는 메시지를 보내지 않는다.
+- 러너는 질문마다 카드(card: done · why_ask · evidence · rollbacks · 선택 auto_handled · review)를 붙여 감독에게 보낸다. R 질문 카드의 `review` 줄(리뷰 회차 · 출처)은 게이트 칸으로 옮겨진다([ADR 0035](adr/0035-review-gate-round-and-origin.md)). 근거가 모자라면 게이트를 만들기 **전에** 러너가 역할에게 근거를 더 받는다. 감독은 답을 기다리는 쪽에 판정 말고는 메시지를 보내지 않는다.
 - 감독은 질문 하나에 게이트 하나를 만든다. 같은 질문 묶음(같은 `qid`)은 모두 풀린 뒤 답을 한 번에 돌려준다.
 - 인박스 순위: 기한 임박(`due_soon`) → 기다리는 워커(`worker_waiting`) → 사람 확인(`human_check`: approval · security · merge). 같은 순위는 기한 → 만든 시각 순.
 

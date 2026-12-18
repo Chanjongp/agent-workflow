@@ -35,6 +35,7 @@
 | [0032](0032-github-issue-creation.md) | GitHub 이슈를 만들고 중단 뒤에 생성 기록을 확인한다 | 적용 |
 | [0033](0033-tracker-publish-policy.md) | 원격 게시 글을 검사하고 담당자와 보드, 작성 규칙을 설정한다 | 승인 |
 | [0034](0034-gate-eval-and-host-bindings.md) | 판정된 게이트로 자동 판정 정책을 재생하고, 정기 실행은 교체할 수 있는 호스트 바인딩으로 붙인다 | 승인 |
+| [0035](0035-review-gate-round-and-origin.md) | R 게이트에 리뷰 회차와 출처를 남긴다 | 승인 |
 
 0012 는 비어 있는 번호다.
 

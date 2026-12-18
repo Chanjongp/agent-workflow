@@ -71,6 +71,8 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
 | `card` | continuation 필수 · 나머지 선택 | 카드 텍스트 또는 null | 없으면 인박스는 `card: missing` 으로 보이고 질문만으로 판정한다 |
 | `due` | 선택 | `YYYY-MM-DD` 또는 null | 작업 항목의 기한을 이어 붙인다 |
 | `round` | 선택 | 1 이상 정수 | 같은 항목의 approval · security 게이트를 다시 만든 회차 |
+| `review_round` | 선택 | 1 이상 정수 | review 게이트에만 쓴다. 지적이 나온 리뷰 회차. 카드의 `CARD review` 줄에서 옮긴다([ADR 0035](../../../docs/adr/0035-review-gate-round-and-origin.md)) |
+| `origin` | 선택 | `review` · `change-comment` | review 게이트에만 쓴다. 지적의 출처: ship 리뷰를 자동 판정하고 남은 지적(`review`), 전달물에 단 코멘트(`change-comment`). 카드의 `CARD review` 줄에서 옮긴다 |
 | `context` | 선택 | `intake` · `stage` · `align-conflict` | environment 게이트에만 쓴다. 게이트가 생긴 자리다: 접수 때 작업 공간 준비 실패(`intake`), 단계 안의 환경 문제(`stage`, 없으면 이 값), 머지 전 정렬 충돌을 사람이 풀기로 함(`align-conflict`). 고정 선택지가 이 값으로 정해진다(아래) |
 | `created_at` | 필수 | 시각 | |
 | `status` | 필수 | `pending` · `resolved` | |
@@ -90,6 +92,7 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
 | `CARD evidence \| …` | 필수 | 위치 목록(` · ` 로 이음) 또는 `none` | 전달물 · 기록 · 캡처 · 로그의 위치 |
 | `CARD rollbacks \| …` | 필수 | `0 · handoff <n>` 또는 `<키>=<회차>[, <키>=<회차>] · handoff <n>` | 0 이 아닌 키만 쓴다. 키는 상태의 `checks` · `review` · `verify` · `decision` 과 워커 없는 게이트용 `plan`(계획 수정 회차) · `retry`(다시 띄운 횟수). `n` 은 인계 파일 수 |
 | `CARD auto_handled \| …` | 선택 | `R-n[ applied\|ignored\|followup]` 를 `, ` 로 이음 | R 질문 카드에만 쓴다. 러너가 묻지 않고 반영 · 무시하거나 후속 후보로 돌린 지적. 없으면 줄을 쓰지 않는다 |
+| `CARD review \| …` | 선택 | `round=<회차> · origin=review\|change-comment` 또는 `unverified` | R 질문을 담은 카드에 쓴다(R · D 를 한 질문으로 묶어도 된다). review 게이트를 만들 때 레코드의 `review_round` · `origin` 으로 옮긴다. 없거나 `unverified` 면 두 칸은 비어 있다 |
 | 결정 줄 | 선택 | `decision/v1` 질문 줄 | 이 카드가 붙은 질문. 카드 줄 뒤에 쓴다 |
 
 - 칸을 비우지 않는다. 모르면 `unverified` 를 쓴다.
@@ -255,6 +258,8 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
   - `card-review.md` — ship 리뷰 `R-n` 두 개를 묻는 카드, 자동 처리 목록 포함
   - `card-environment.md` — 감독이 쓴 environment 게이트 카드
   - `environment-intake.json` — 접수 때 작업 공간을 만들지 못한 environment 게이트(`context` intake, `skip` 없음)
+  - `card-review-marker.md` — R 질문 카드에 리뷰 회차 · 출처 표지(`CARD review`)를 남겼다
+  - `review-resolved.json` — 리뷰 회차 · 출처 칸(`review_round` · `origin`)이 있는 review 게이트를 판정했다
 - 위반: `examples/invalid/`
   - `approval-bad-options.json` — approval 고정 선택지를 바꿨다(파일 이름이 이유)
   - `resolved-without-resolution.json` — resolved 인데 판정이 없다
@@ -264,3 +269,5 @@ R-3 | [design/Major] src/todo/list.py:88 — … | 1) 반영 / 2) 무시 | 2 | �
   - `card-auto-handled-also-gated.md` — 자동 처리한 `R-n` 이 게이트 질문에도 있다
   - `environment-intake-skip.json` — 정렬 충돌(`context` align-conflict) environment 게이트에 `skip` 이 있다
   - `context-on-approval.json` — environment 가 아닌 게이트에 `context` 를 썼다
+  - `review-round-on-decision.json` — review 가 아닌 게이트에 `review_round` · `origin` 을 썼다
+  - `card-review-bad-marker.md` — `CARD review` 값의 꼴이 틀렸다

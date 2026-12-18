@@ -67,7 +67,8 @@ def snapshot(backend, key: str, run: str | None) -> dict:
     for gate in gates:
         history.append({"source": "gate", "at": gate.get("resolved_at") or gate.get("created_at"),
                         "basis": gate.get("question"), **{k: gate.get(k) for k in (
-                            "id", "task", "run", "kind", "question_id", "status", "resolution", "round")}})
+                            "id", "task", "run", "kind", "question_id", "status", "resolution", "round",
+                            "review_round", "origin")}})
     history.sort(key=lambda row: (row["at"] or "", row.get("id", "")))
     active = [{k: t.get(k) for k in ("run", "id", "stage", "status", "result")}
               for t in tasks if t["status"] in OPEN_TASK]

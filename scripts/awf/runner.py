@@ -766,7 +766,8 @@ def triage(prof: dict, key: str, text: str, *, reasked: bool = False, round_k: i
 # ---------------------------------------------------------------- card
 
 def build_card(prof: dict, key: str, *, stage: str, done: str = "", why: str = "", evidence: list[str] | None = None,
-               auto: str | None = None, extra_rollbacks: list[str] | None = None) -> tuple[str, list[str]]:
+               auto: str | None = None, extra_rollbacks: list[str] | None = None,
+               review_round: int | None = None, origin: str | None = None) -> tuple[str, list[str]]:
     """gate/v1 카드 텍스트와 검증 오류. rollbacks · handoff 칸은 상태에서 채운다."""
     data = state_mod.read(prof, key)
     head = f"STAGE: {stage} {key}" + (f" {_norm(data['item_title'])}" if data.get("item_title") else "")
@@ -789,5 +790,12 @@ def build_card(prof: dict, key: str, *, stage: str, done: str = "", why: str = "
         value = re.sub(r"^CARD auto_handled \|\s*", "", _norm(auto))
         if value:
             lines.append(f"CARD auto_handled | {value}")
+    if review_round is not None or origin is not None:
+        # R 질문 카드의 리뷰 표지(ADR 0035). 게이트를 만들 때 review_round · origin 칸으로 옮겨진다
+        if origin is None:
+            raise StateError("--review-round 에는 --origin 을 함께 준다")
+        if review_round is None:  # triage 의 ROUND · 후속 REVIEW_ROUND 의 k 와 같은 식
+            review_round = int(rb.get("review", 0)) + 1
+        lines.append(f"CARD review | round={review_round} · origin={origin}")
     text = "\n".join(lines) + "\n"
     return text, gate_c.validate_card(text)

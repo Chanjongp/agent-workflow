@@ -39,8 +39,8 @@ JUDGMENT_KINDS = {"decision", "input", "review", "design"}
 # 사람이 일부러 막아 둔 Task 의 result 코드. 답을 보내도 dispatched 로 되돌리지 않는다
 HELD_RESULTS = {"hold", "inspect", "align-wait"}
 GATE_FIELDS = ["id", "kind", "source", "item", "stage", "qid", "question_id", "task", "question", "options",
-               "recommend", "outcomes", "card", "due", "round", "context", "created_at", "status", "resolution",
-               "resolved_at", "answered_at"]
+               "recommend", "outcomes", "card", "due", "round", "review_round", "origin", "context", "created_at",
+               "status", "resolution", "resolved_at", "answered_at"]
 DONE_FIRST = {"DONE": ("completed", "done"), "HANDOFF": ("completed", "handoff"),
               "DESIGN": ("completed", "design-stop"), "BLOCKED": ("failed", None), "FAILED": ("failed", None)}
 RUN_ID_RE = re.compile(r"^run-[0-9]{8}-[0-9]{4}(-[0-9]+)?$")
@@ -255,7 +255,8 @@ class BackendBase:
     @staticmethod
     def gate_errors(rec: dict) -> list[str]:
         view = {k: v for k, v in rec.items() if k in GATE_FIELDS and not (v is None and k in (
-            "qid", "question_id", "task", "recommend", "outcomes", "round", "context", "answered_at"))}
+            "qid", "question_id", "task", "recommend", "outcomes", "round", "review_round", "origin", "context",
+            "answered_at"))}
         return gate_contract.validate_record(view)
 
     def build_gates(self, *, item: str, kind: str, text: str, qid: str | None = None, card: str | None = None,
@@ -300,6 +301,7 @@ class BackendBase:
             opts = options or gate_contract.fixed_options(kind, context)
             return [{**base, "question": question, "options": opts, "context": context}]
         rows = []
+        marker = gate_contract.review_marker(card) if kind == "review" else {}
         for line in decisions:
             parsed = decision_contract.parse_question_line(line)
             if parsed is None:
@@ -317,7 +319,7 @@ class BackendBase:
             row = {**base, "qid": qid, "question_id": parsed["id"],
                    "question": f"{kind} {item} {parsed['id']} {q} — 권장 {parsed['recommend']} — {parsed['rationale']}",
                    "options": opts, "recommend": parsed["recommend"],
-                   "outcomes": _outcome_list(parsed["outcomes"], len(opts))}
+                   "outcomes": _outcome_list(parsed["outcomes"], len(opts)), **marker}
             rows.append(row)
         if not rows:
             raise BackendError(2, "usage", "워커 게이트에는 decision/v1 질문 줄이 필요하다")

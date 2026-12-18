@@ -52,7 +52,7 @@ def fixed_options(kind: str, context: str | None = None) -> list[str] | None:
         return [o for o in opts if o != "skip"]
     return opts
 
-CARD_KEYS = ["done", "why_ask", "evidence", "rollbacks", "auto_handled"]
+CARD_KEYS = ["done", "why_ask", "evidence", "rollbacks", "auto_handled", "review"]
 CARD_REQUIRED = ["done", "why_ask", "evidence", "rollbacks"]
 ROLLBACK_CARD_KEYS = {"checks", "review", "verify", "decision", "plan", "retry"}
 
@@ -61,6 +61,9 @@ CARD_RE = re.compile(r"^CARD ([a-z_]+) \|(.*)$")
 DECISION_RE = re.compile(r"^(?:- )?((?:D|Q|R|UI)-[0-9]+|DESIGN) \|")
 ROLLBACKS_RE = re.compile(r"^(0|[a-z][a-z0-9_]*=[1-9][0-9]*(?:, [a-z][a-z0-9_]*=[1-9][0-9]*)*) · handoff [0-9]+$")
 AUTO_ITEM_RE = re.compile(r"^(R-[0-9]+)(?: (applied|ignored|followup))?$")
+# R 질문 카드의 리뷰 표지(ADR 0035): 몇 번째 리뷰 회차의 지적이고 어디서 왔나
+REVIEW_CARD_RE = re.compile(r"^round=([1-9][0-9]*) · origin=(review|change-comment)$")
+REVIEW_FIELDS = ("review_round", "origin")
 
 
 def validate(text: str) -> list[str]:
@@ -98,6 +101,9 @@ def validate_record(data) -> list[str]:
     if want is not None and options != want:
         suffix = f"(context {context})" if context in NO_SKIP_CONTEXTS else ""
         errors.append(f"kind {kind} 의 선택지는 고정값 {want} 이어야 한다{suffix}")
+    for field in REVIEW_FIELDS:
+        if data.get(field) is not None and kind != "review":
+            errors.append(f"{field} 는 review 게이트에만 쓴다")
     if kind in FIXED_STAGE and data.get("stage") != FIXED_STAGE[kind]:
         errors.append(f"kind {kind} 게이트의 stage 는 {FIXED_STAGE[kind]} 다")
     if source == "worker":
@@ -243,8 +249,31 @@ def validate_card(text: str) -> list[str]:
             errors.append(f"카드 칸 {key} 가 비어 있다(모르면 unverified 를 쓴다)")
     errors += _rollbacks_value(cards.get("rollbacks", ""))
     errors += _auto_handled(cards.get("auto_handled"), decision_ids)
+    errors += _review_value(cards.get("review"), decision_ids)
     errors += pii_errors(text)
     return errors
+
+
+def _review_value(value: str | None, decision_ids: list[str]) -> list[str]:
+    if value is None:
+        return []
+    errors = []
+    if value != "unverified" and not REVIEW_CARD_RE.match(value):
+        errors.append("CARD review 꼴은 `round=<회차> · origin=review|change-comment` 또는 `unverified` 이다")
+    if decision_ids and not any(d.startswith("R-") for d in decision_ids):
+        errors.append("CARD review 는 R 질문을 담은 카드에 쓴다")
+    return errors
+
+
+def review_marker(card: str | None) -> dict:
+    """카드의 `CARD review` 줄 → {"review_round": n, "origin": o}. 없거나 `unverified` 거나 꼴이 틀리면 빈 사전."""
+    for line in (card or "").splitlines():
+        m = CARD_RE.match(line.rstrip())
+        if m and m.group(1) == "review":
+            v = REVIEW_CARD_RE.match(m.group(2).strip())
+            if v:
+                return {"review_round": int(v.group(1)), "origin": v.group(2)}
+    return {}
 
 
 def _rollbacks_value(value: str) -> list[str]:

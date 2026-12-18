@@ -27,7 +27,7 @@
 
 1. `aw state incr <key> followups_count.comment` 로 `j` 를 정한다(칸이 없으면 0 에서 만든다).
 2. 가장 최근 ship 인스턴스에 코멘트 위치를 주고, 코멘트를 `R-n` 줄(`[class/severity]` 머리 포함)로 분류해 `needs_decision` 으로 보고하게 한다. 러너는 코멘트 본문을 직접 읽지 않는다.
-3. `R` 줄을 모두 게이트로 묻는다([decisions.md](decisions.md#카드와-질문-파일), 카드 `--stage ship`).
+3. `R` 줄을 모두 게이트로 묻는다([decisions.md](decisions.md#카드와-질문-파일), 카드 `--stage ship --origin change-comment`. 리뷰 회차는 `aw card` 가 상태에서 채운다).
 4. 반영할 것이 있으면 새 implement(`implement-<item>-<k>c<j>`)를 `aw role-input <key> implement --followup comment ROLLBACK_INPUT=@<파일>`(첫 줄 `comments — <R 목록>`)로 띄운다 → 검사 게이트 → 같은 ship 에 반영 완료 메시지(`REVIEW_ROUND: <k>c<j>`, 값은 `aw role-input <key> ship --followup comment` 의 `REVIEW_ROUND`)를 보낸다. 메시지 꼴은 [review-triage.md](review-triage.md#반영)와 같다.
 5. 반영할 것이 없으면 ship 에 반영 없음 메시지로 기록만 시킨다.
 6. ship 이 push 를 끝내면 ledger 를 쓰고 `DONE comments` 와 `HEAD=<새 HEAD>` 로 보고한다.

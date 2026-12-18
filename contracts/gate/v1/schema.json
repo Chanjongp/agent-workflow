@@ -25,6 +25,8 @@
     "card": {"oneOf": [{"$ref": "#/$defs/str"}, {"type": "null"}]},
     "due": {"oneOf": [{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, {"type": "null"}]},
     "round": {"type": "integer", "minimum": 1},
+    "review_round": {"type": "integer", "minimum": 1},
+    "origin": {"enum": ["review", "change-comment"]},
     "context": {"enum": ["intake", "stage", "align-conflict"]},
     "created_at": {"$ref": "#/$defs/time"},
     "status": {"enum": ["pending", "resolved"]},
