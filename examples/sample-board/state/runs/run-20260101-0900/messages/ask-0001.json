@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "ask-0001",
+  "run": "run-20260101-0900",
+  "type": "question",
+  "from": "wrk-0001",
+  "to": "coordinator",
+  "thread": "ask-0001",
+  "subject": null,
+  "created_at": "2026-01-01T09:03:00Z",
+  "handled": true,
+  "handled_at": "2026-01-01T09:03:30Z",
+  "auto": false,
+  "outcome": null,
+  "body": "QUESTION W-0001 analyze\nD-1 | 완료 버튼 문구를 무엇으로 할까 | 1) 끝내기 / 2) 완료 | 2 | 목록 머리말과 같은 말이다",
+  "task": "task-0001",
+  "item": "W-0001"
+}

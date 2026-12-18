@@ -278,7 +278,7 @@ class OrcaBackend(BackendBase):
             data = fsutil.read_json(self.ledger_path)
         except (OSError, ValueError):
             data = {}
-        for section in ("handled", "answered", "ops", "started", "dispatches"):
+        for section in ("handled", "answered", "ops", "started", "dispatches", "coordinators"):
             data.setdefault(section, {})
         return data
 
@@ -292,6 +292,27 @@ class OrcaBackend(BackendBase):
                 fsutil.write_json(self.ledger_path, data)
         except fsutil.LockTimeout as exc:
             raise BackendError(1, "lock-timeout", str(exc)) from exc
+
+    def _note_coordinator(self, run: str) -> None:
+        """이 세션이 Run 의 감독임을 남긴다. 보드가 감독 세션을 찾을 때 읽는다(ADR 0036).
+
+        orca 는 Run 에 감독 세션을 남기지 않는다(coordinator_handle 이 비어 있다). 세션 ID 를 모르면 쓰지 않는다.
+        기록 실패로 Run 열기 · 잇기를 멈추지 않는다.
+        """
+        if not self.session:
+            return
+        try:
+            self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+            with fsutil.file_lock(self.ledger_path):
+                data = self._ledger()
+                if not isinstance(data["coordinators"], dict):  # 손상된 칸은 새로 만든다
+                    data["coordinators"] = {}
+                current = data["coordinators"].get(run)
+                if not isinstance(current, dict) or current.get("session") != self.session:
+                    data["coordinators"][run] = {"session": self.session, "since": self.now()}
+                    fsutil.write_json(self.ledger_path, data)
+        except (OSError, ValueError, fsutil.LockTimeout):
+            pass
 
     def _op_done(self, kind: str, op_key: str | None) -> str | None:
         """같은 op_key 로 이미 만든 것의 ID. 없으면 None."""
@@ -357,12 +378,14 @@ class OrcaBackend(BackendBase):
         if not run:
             raise BackendError(1, "source", "run-create 결과에서 Run ID 를 찾지 못했다")
         self._op_put("run", op_key, run)
+        self._note_coordinator(run)
         return {"RUN": run, "GENERATION": find_generation(r) or 1}
 
     def run_use(self, run: str) -> dict:
         self.run_json(run)
         r = self.call("run-use", "--id", run, local=True)
         previous = next((r[k] for k in ("previous", "previousCoordinator", "previous_coordinator") if r.get(k)), "")
+        self._note_coordinator(run)
         return {"RUN": run, "GENERATION": find_generation(r) or "", "PREVIOUS": previous}
 
     def run_current(self) -> dict:

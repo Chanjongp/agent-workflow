@@ -11,10 +11,18 @@
 
 ## 다음 워크플로 릴리스
 
+- orca 어댑터가 `run open` · `run use` 때 감독 세션을 `orca-ledger.json` 의 `coordinators` 에 남긴다. 보드의 감독 현황이 이 기록으로 감독 세션을 찾는다([ADR 0036](docs/adr/0036-board-supervision-view.md)).
 - R 게이트에 리뷰 회차와 출처를 남긴다: gate/v1 선택 칸 `review_round` · `origin`(review 게이트에만), 카드 줄 `CARD review`, `aw card --origin [--review-round]`. 러너 절차(review-triage · 코멘트 후속)가 표지를 넘긴다. 기존 게이트 레코드는 그대로 유효하다([ADR 0035](docs/adr/0035-review-gate-round-and-origin.md)).
 - 게이트 eval 과 검증기 후보 제안을 더한다: `aw eval gates|pool|show|candidates add`, 확장 스킬 `record-eval`, 판정 정책 `runner.TriagePolicy`(기본값은 지금 표와 같다)([ADR 0034](docs/adr/0034-gate-eval-and-host-bindings.md)).
 - 정기 실행을 호스트 바인딩으로 붙인다: profile `eval.bindings`(개인 파일에도 쓸 수 있다), `aw eval bind plan|apply`, 호스트 어댑터 `orca-bot` · `cron`. 기존 profile 은 그대로 쓴다.
 - GitHub 트래커가 PR 을 만들 때도 `tracker.github.assignees` 로 담당자를 지정한다. 지정에 실패하면 PR 은 그대로 두고 `WARN=assignee-partial` 로 알린다([ADR 0033](docs/adr/0033-tracker-publish-policy.md)).
+
+## 다음 보드 릴리스 (board-v0.1.3)
+
+- 감독 현황 보기를 더한다. 감독 세션 한 줄과 러너별 섹션(현재 단계 · 최근 ledger · 감독과 주고받은 메시지 · 대기 중인 게이트 · 터미널 열기)을 보인다. 섹션 보기와 탭 보기를 바꿀 수 있다([ADR 0036](docs/adr/0036-board-supervision-view.md)).
+- 보드 파일에 `view: "supervision"` 과 `supervisionLayout`(`sections` · `tabs`)을 더했다. 기존 보드 파일은 그대로 열린다.
+- Orca CLI 허용 목록에 읽기 명령 `orchestration inbox` 를 더했다. 보드는 메일을 처리됨으로 바꾸거나 보내지 않는다.
+- 샘플 보드에 러너 하나의 Task · 워커 · 메시지 · 게이트 · ledger 를 더했다. `prepare.py` 는 상태와 작업 폴더를 임시 폴더에 복사한다.
 
 ## v0.1.2 — 2026-12-14
 

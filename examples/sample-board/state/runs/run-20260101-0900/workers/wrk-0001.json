@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "wrk-0001",
+  "task": "task-0001",
+  "run": "run-20260101-0900",
+  "session": "sample-supervisor",
+  "generation_at_start": 1,
+  "started_at": "2026-01-01T09:02:00Z",
+  "state": "running",
+  "ended_at": null,
+  "outcome": null,
+  "released": false,
+  "op_key": null
+}

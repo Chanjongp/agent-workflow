@@ -211,6 +211,32 @@ tbody th { font-weight: 400; }
 .spacer { flex: 1; }
 .foot:has(.spacer:only-child) { display: none; }
 
+/* 감독 현황 */
+.sup-bar .muted { flex: 1 1 160px; }
+.sup-bar h2 { margin: 0; }
+.runner { margin-bottom: 14px; }
+.runner .card-head .title, .sup-row .card-head .title { flex: 1 1 200px; }
+.sup-stage { color: var(--ink); font-weight: 600; }
+.source-note { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--soft); border: 1px dashed var(--line); }
+.sup-grid { display: grid; gap: 14px 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.sup-block { display: grid; gap: 8px; align-content: start; }
+.sup-block h3 { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--dim); font-weight: 600; }
+.sup-block p { margin: 0; }
+.msgs, .sup-gates { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.msg { padding: 8px 12px; border: 1px solid var(--thin); border-left: 3px solid var(--slate); border-radius: 6px; background: var(--bg); }
+.msg-down { border-left-color: var(--accent); }
+.msg-open { border-left-color: var(--amber); }
+.msg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; }
+.msg-way { font-weight: 620; }
+.msg-head .muted { margin-left: auto; }
+.msg-body { margin: 6px 0 0; white-space: pre-wrap; max-height: 9em; overflow: auto; font-size: 13px; }
+.sup-gates li { padding: 8px 12px; border-radius: 6px; background: color-mix(in srgb, var(--amber) 7%, transparent); }
+.sup-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.sup-tabs button { background: transparent; border-color: var(--thin); color: var(--dim); }
+.sup-tabs button[aria-selected=true] { color: var(--ink); background: var(--paper); border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent); }
+.warn-count { color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, var(--paper)); }
+
 @media (max-width: 1180px) {
   .lcard { padding: 12px; }
   .matrix thead .c span { display: none; }
