@@ -199,6 +199,33 @@
       "type": "object", "additionalProperties": false,
       "properties": {"due_soon_days": {"type": "integer", "minimum": 0}}
     },
+    "eval": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "bindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "mode", "host"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+              "mode": {"enum": ["gates", "verifiers"]},
+              "host": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(:.+)?$"},
+              "schedule": {"enum": ["hourly", "daily", "weekdays", "weekly"]},
+              "time": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+              "day": {"type": "integer", "minimum": 0, "maximum": 6},
+              "timezone": {"type": "string", "minLength": 1},
+              "run_mode": {"enum": ["inline", "headless"]},
+              "runtime": {"$ref": "#/$defs/runtime"},
+              "deliver": {"type": "string", "pattern": "^[a-z]+$"},
+              "extra_prompt": {"type": "string"},
+              "enabled": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
     "time": {
       "type": "object", "additionalProperties": false,
       "properties": {"zone": {"type": "string", "pattern": "^(local|UTC|[A-Za-z]+(/[A-Za-z0-9_+-]+)+)$"}}

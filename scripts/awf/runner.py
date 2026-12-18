@@ -664,7 +664,28 @@ STRICT_CLASSES = {"security", "policy", "scope"}
 LOW_SEVERITY = {"Minor", "Nit"}
 
 
-def _judge(qid: str, q: dict | None, round_k: int, followup_round: int, reasked: bool) -> tuple[str, str]:
+@dataclass(frozen=True)
+class TriagePolicy:
+    """리뷰 지적 자동 판정 정책. 기본값은 overview 9절 표 그대로다.
+
+    `multi_plan_auto` 는 규칙 4 를 나눈다. 여기 있는 `분류/심각도`(심각도 자리에 `*` 가능)는
+    고칠 안이 2개 이상이어도 권장이 있고 결과가 정해져 있으면 게이트로 보내지 않고 규칙 5~8 로 넘긴다.
+    지금 러너는 기본값만 쓴다. 다른 값은 게이트 eval 재생(ADR 0034)에서 쓴다.
+    """
+    strict_classes: frozenset = frozenset(STRICT_CLASSES)
+    low_severity: frozenset = frozenset(LOW_SEVERITY)
+    ignore_words: frozenset = frozenset(IGNORE_WORDS)
+    multi_plan_auto: frozenset = frozenset()
+
+    def allows_multi_plan(self, cls: str, severity: str) -> bool:
+        return f"{cls}/{severity}" in self.multi_plan_auto or f"{cls}/*" in self.multi_plan_auto
+
+
+DEFAULT_POLICY = TriagePolicy()
+
+
+def _judge(qid: str, q: dict | None, round_k: int, followup_round: int, reasked: bool,
+           policy: TriagePolicy = DEFAULT_POLICY) -> tuple[str, str]:
     """overview 9절 표를 위에서부터 처음 맞는 행으로 판정한다. (판정, 행 번호)."""
     if not qid.startswith("R-"):
         return "gate", "D · Q · DESIGN 은 언제나 게이트"
@@ -672,17 +693,19 @@ def _judge(qid: str, q: dict | None, round_k: int, followup_round: int, reasked:
         return "gate", "1 [unclassified]"
     if q is None or q["cls"] not in decision_c.CLASSES:
         return ("gate", "1 다시 받아도 머리 없음") if reasked else ("reask", "1 머리 없음 · 모르는 분류")
-    sev, low = q["severity"], q["severity"] in LOW_SEVERITY
+    sev, low = q["severity"], q["severity"] in policy.low_severity
     if round_k >= followup_round and low:
         return "followup", "2"
-    if q["cls"] in STRICT_CLASSES:
+    if q["cls"] in policy.strict_classes:
         return "gate", "3"
     options = q["options"]
-    ignore_nums = [i + 1 for i, o in enumerate(options) if o.strip().lower() in IGNORE_WORDS]
-    plans = [o for o in options if o.strip().lower() not in IGNORE_WORDS]
+    ignore_nums = [i + 1 for i, o in enumerate(options) if o.strip().lower() in policy.ignore_words]
+    plans = [o for o in options if o.strip().lower() not in policy.ignore_words]
     outcomes = q["outcomes"].strip()
     undecided = outcomes == "outcome: unstated" or "unstated" in outcomes or "미정" in outcomes
-    if len(plans) >= 2 or q["recommend"] is None or undecided:
+    if q["recommend"] is None or undecided:
+        return "gate", "4"
+    if len(plans) >= 2 and not policy.allows_multi_plan(q["cls"], sev):
         return "gate", "4"
     rec_ignore = q["recommend"] in ignore_nums
     if rec_ignore and low:

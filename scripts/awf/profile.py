@@ -26,7 +26,7 @@ PROFILE_RELPATH = Path(".agent-workflow") / "profile.toml"
 LOCAL_NAME = "profile.local.toml"
 LOCAL_ENV = "AW_PROFILE_LOCAL"
 # 개인이 바꿔도 다른 사람의 결과 · 팀 정책에 닿지 않는 키만 연다.
-LOCAL_SECTIONS = ("models", "efforts", "paths", "limits", "orchestrator", "runtime", "time", "gates")
+LOCAL_SECTIONS = ("models", "efforts", "paths", "limits", "orchestrator", "runtime", "time", "gates", "eval")
 SESSION_LAYERS = ("design", "plan", "runner", "supervisor", "record")
 
 DEFAULTS: dict = {
@@ -82,6 +82,8 @@ DEFAULTS: dict = {
         "split_files": 12,
     },
     "gates": {"due_soon_days": 1},
+    # 게이트 eval 을 정기 실행할 호스트 바인딩(ADR 0034). 봇 이름처럼 개인 값이라 보통 profile.local.toml 에 둔다.
+    "eval": {"bindings": []},
     "time": {"zone": "local"},
     "vcs": {"base_branch": "main", "remote": "origin", "branch_pattern": "{kind}/{key}-{slug}"},
     "guard": {"policy": "", "deny_commands": []},
@@ -123,6 +125,7 @@ def check(raw: dict) -> list[str]:
                 except (re.error, OverflowError, RecursionError):
                     errors.append(f"$.tracker.{key}[{i}]: 정규식이 올바르지 않다")
     runtime = raw.get("runtime", {})
+    targets: list = []
     if isinstance(runtime, dict):
         targets = runtime.get("targets", DEFAULTS["runtime"]["targets"])
         layers = runtime.get("layers", {})
@@ -130,9 +133,36 @@ def check(raw: dict) -> list[str]:
             for key, name in layers.items():
                 if name not in targets:
                     errors.append(f"$.runtime.layers.{key}: 런타임 {name} 이 runtime.targets 에 없다")
+    errors += _binding_errors(raw.get("eval"), targets if isinstance(targets, list) else [])
     vcs = raw.get("vcs")
     if isinstance(vcs, dict) and isinstance(vcs.get("branch_pattern"), str):
         errors += _branch_pattern_errors(vcs["branch_pattern"])
+    return errors
+
+
+def _binding_errors(section, targets: list) -> list[str]:
+    """eval.bindings: ID 가 겹치지 않고, 호스트 어댑터가 설치되어 있어야 한다(ADR 0034). schedule 기본값은 weekly 다."""
+    if not isinstance(section, dict) or not isinstance(section.get("bindings"), list):
+        return []
+    from . import adapters  # 순환 import 를 피하려고 여기서 부른다
+
+    installed = adapters.names("host")
+    errors, seen = [], set()
+    for i, b in enumerate(section["bindings"]):
+        if not isinstance(b, dict):
+            continue
+        bid = b.get("id")
+        if isinstance(bid, str):
+            if bid in seen:
+                errors.append(f"$.eval.bindings[{i}].id: {bid} 가 두 번 나온다")
+            seen.add(bid)
+        name = str(b.get("host", "")).partition(":")[0]
+        if name and name not in installed:
+            errors.append(f"$.eval.bindings[{i}].host: 호스트 어댑터 {name} 가 없다(설치된 것: {', '.join(installed) or '없음'})")
+        if b.get("runtime") and b["runtime"] not in targets:
+            errors.append(f"$.eval.bindings[{i}].runtime: 런타임 {b['runtime']} 이 runtime.targets 에 없다")
+        if b.get("schedule", "weekly") == "weekly" and "day" not in b:
+            errors.append(f"$.eval.bindings[{i}].day: weekly 는 요일(0=일요일 ~ 6)이 필요하다")
     return errors
 
 

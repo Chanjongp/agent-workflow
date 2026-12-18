@@ -119,6 +119,7 @@ zone = "Asia/Seoul"
 | `limits.watch_max_min` | `115` | L4 생존 감시 | 감시 한 번의 최대 시간(분). 지나면 `timeout` 으로 끝나 감독을 깨운다 |
 | `limits.split_files` | `12` | implement | 바뀔 파일이 이 수를 넘으면 작업을 나누자고 묻는다. 리뷰 한 번에 전체 맥락을 볼 수 있는 크기에 맞춘다 |
 | `gates.due_soon_days` | `1` | L4 인박스 | 기한이 오늘 + 이 일수 안이면 순위 0 `due_soon`. 외부에 한 약속이 걸려 있어서 먼저 꺼낸다 |
+| `eval.bindings` | `[]` | L5 `record-eval` | 게이트 eval 을 정기 실행할 호스트 바인딩 목록. 칸은 `id`(필수, 소문자 · 숫자 · `-`) · `mode`(필수, `gates` · `verifiers`) · `host`(필수, `<호스트 어댑터>:<대상>`) · `schedule`(`hourly` · `daily` · `weekdays` · `weekly`, 기본 `weekly`) · `time`(`HH:MM`, 기본 `18:00`) · `day`(0=일요일 ~ 6, weekly 면 필수) · `timezone` · `run_mode`(`inline` · `headless`, 기본 `inline`) · `runtime`(headless 일 때) · `deliver`(어댑터가 받는 값, 기본 `chat`) · `extra_prompt`(추가 지시 파일, 프로젝트 루트 기준) · `enabled`(기본 `true`). ID 가 겹치거나 호스트 어댑터가 없거나 weekly 에 요일이 없거나 `runtime` 이 `runtime.targets` 밖이면 `aw profile check` 가 거부한다([ADR 0034](../../../docs/adr/0034-gate-eval-and-host-bindings.md), [호스트 어댑터](../../../adapters/host/README.md)) |
 | `time.zone` | `local` | X(기한 · 시각 표시) | `local`(시스템 시간대) · `UTC` · `Area/City` 꼴. 기한 판정의 오늘과 ledger 시각을 이 시간대로 정한다 |
 | `vcs.base_branch` | `main` | L3 · ship · L4 | 작업 공간의 출발점이자 전달물의 대상 브랜치 |
 | `vcs.remote` | `origin` | ship · 쓰기 가드 | push 를 허용하는 원격 하나 |
@@ -222,6 +223,7 @@ Orca 자동 워커는 `runner` 설정을 읽고, 작업의 `MODELS`에 지정된
 | `limits` | 판단 슬롯 · 인계 기준 · 감시 주기는 사람의 작업 속도에 맞춘다 |
 | `orchestrator` · `runtime` | 쓰는 도구가 사람마다 다르다 |
 | `time` · `gates` | 시간대 · 기한 임박 기준 |
+| `eval` | 정기 실행을 맡길 봇 · 스케줄러가 사람마다 다르다. 개인 파일의 `eval.bindings` 는 팀 목록을 대신한다 |
 
 ### 검사
 

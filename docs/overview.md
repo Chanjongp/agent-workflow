@@ -35,7 +35,7 @@
 | L3 실행 러너 | 작업 항목 하나의 단계를 잇는다. 상태 · 재개 재판정 · 되돌림 계수 · 검사 게이트 · 리뷰 자동 판정 · 결정 기록 · 카드 작성 · 머지 전 정렬 · ledger 를 맡는다. 코드를 고치지 않는다 | `dispatch` 기동 명세, 판정 답 | `dispatch` 완료 보고, `decision/v1` + card, `ledger/v1` | `run-item` |
 | L3a 단계 역할 | 한 단계만 한다. 상태 · 인계 파일 · 입력 줄만으로 새로 띄워도 이어 간다 | `role-input/v1`, `plan/v1` | `stage-report/v1`, `plan/v1`(analyze) | `stage-analyze` · `stage-implement` · `stage-ship` · `stage-verify` |
 | L4 감독 | 경로를 고르고, 판단 슬롯 안에서 러너를 띄우고, 게이트를 만들고 순서를 매기고, 승인 · 보안 · 머지 게이트를 운영한다. 인계와 생존 감시를 맡는다. 사람이 정할 것을 대신 정하지 않는다 | 요청, `dispatch` 완료 보고, 질문 | `gate/v1`, `dispatch` 기동 명세 · 후속 메시지 | `supervise` |
-| L5 기록 | ADR(구조 결정) · CIR(구현이 끝난 변경의 의도)이 필요한지 판정하고(세 조건, 제안 먼저) 번호 · supersede 를 관리한다. 명세와 코드의 어긋남(drift)을 판정 6종으로 기록하고 결과를 L1 에 넘긴다 | 모든 계약 | `ledger/v1`, ADR · CIR | `record-adr` · `record-cir` · `record-drift` |
+| L5 기록 | ADR(구조 결정) · CIR(구현이 끝난 변경의 의도)이 필요한지 판정하고(세 조건, 제안 먼저) 번호 · supersede 를 관리한다. 명세와 코드의 어긋남(drift)을 판정 6종으로 기록하고 결과를 L1 에 넘긴다. 판정된 게이트로 자동 판정 정책을 재생하고 반복 지적을 검증기 후보로 낸다([ADR 0034](adr/0034-gate-eval-and-host-bindings.md)) | 모든 계약 | `ledger/v1`, ADR · CIR, eval 보고서 · 검증기 후보 | `record-adr` · `record-cir` · `record-drift` · `record-eval` |
 
 ### 책임 경계
 
@@ -182,6 +182,7 @@
 | 런타임(`runtime/v1`) | `claude-code` · `codex`: 역할 정의 생성, 실행 · 재개, 모델 등급, 컨텍스트 측정, 쓰기 가드 | — |
 | 트래커(`tracker/v1`) | `local`: 작업 항목 · 전달물 · 기록을 마크다운 파일로 | `github`: 이슈 갱신 · 전달물 생성 · 리뷰 기록 · 검사 상태 조회(ADR 0015 · 0031) |
 | 설계 원본 | `egm` · `markdown-prd`: 변환 대응표 + 변환기 | — |
+| 호스트(eval 바인딩) | `orca-bot`: 봇 자동화를 만들고 · 바꾸고 · 지운다. `cron`: crontab 줄을 사람에게 준다([ADR 0034](adr/0034-gate-eval-and-host-bindings.md), [인터페이스](../adapters/host/README.md)) | — |
 
 ## 8. 결정 질문과 게이트
 
@@ -207,6 +208,8 @@
 | 8 | 그 밖 | 자동 반영(새 implement) |
 
 `D-n` 은 언제나 게이트다. 자동 처리한 지적은 카드의 `auto_handled` 줄과 전달물 본문의 리뷰 기록 블록에 남긴다.
+
+이 표는 `runner.TriagePolicy` 의 기본값이다. 표를 바꾸기 전에 `record-eval` 의 gates 모드로 판정된 게이트에 새 정책을 다시 돌려, 줄어드는 게이트 수와 사람 판정과 다른 수를 본다([ADR 0034](adr/0034-gate-eval-and-host-bindings.md)).
 
 ## 10. 머지 전 정렬
 

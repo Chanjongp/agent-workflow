@@ -1,0 +1,28 @@
+# reason: 게이트 eval 정기 실행 바인딩 두 개(주 1회 gates, 평일 verifiers headless)
+version = 1
+
+[project]
+name = "todo"
+
+[runtime]
+targets = ["claude-code", "codex"]
+
+[[eval.bindings]]
+id = "gates-weekly"
+mode = "gates"
+host = "cron"
+schedule = "weekly"
+time = "18:00"
+day = 5
+timezone = "Asia/Seoul"
+deliver = "none"
+
+[[eval.bindings]]
+id = "verifiers-weekdays"
+mode = "verifiers"
+host = "cron"
+schedule = "weekdays"
+time = "09:30"
+run_mode = "headless"
+runtime = "codex"
+deliver = "none"

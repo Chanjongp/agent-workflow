@@ -15,7 +15,7 @@
 | `contracts/<이름>/v1/` | 계약 문서 · 정상/위반 예시 · (JSON · TOML 계약) schema |
 | `skills/` | 계층 스킬(Agent Skills 형식: `SKILL.md` 에 `name` · `description`) |
 | `roles/` | 단계 역할 정의(런타임 중립). 런타임 어댑터가 런타임 형식으로 생성한다 |
-| `adapters/` | 오케스트레이터 · 런타임 · 트래커 · 설계 원본 어댑터. 도구 전용 명령과 플래그는 이 폴더와 Orca 보드 구현에 쓴다 |
+| `adapters/` | 오케스트레이터 · 런타임 · 트래커 · 설계 원본 · 호스트(eval 바인딩) 어댑터. 도구 전용 명령과 플래그는 이 폴더와 Orca 보드 구현에 쓴다 |
 | `styles/` | style pack(사람에게 보이는 표시 문자열과 쓰기 규칙) |
 | `templates/` | 명세 · ADR · CIR · 작업 항목 · profile 템플릿 |
 | `scripts/` | 표준 라이브러리 Python 구현(`awf` 패키지)과 CLI |

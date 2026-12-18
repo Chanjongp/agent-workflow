@@ -1,0 +1,14 @@
+# reason: 바인딩 ID 가 두 번 나오고 weekly 에 요일이 없다
+version = 1
+
+[[eval.bindings]]
+id = "gates-weekly"
+mode = "gates"
+host = "cron"
+schedule = "weekly"
+
+[[eval.bindings]]
+id = "gates-weekly"
+mode = "verifiers"
+host = "cron"
+day = 1

@@ -11,6 +11,8 @@
 
 ## 다음 워크플로 릴리스
 
+- 게이트 eval 과 검증기 후보 제안을 더한다: `aw eval gates|pool|show|candidates add`, 확장 스킬 `record-eval`, 판정 정책 `runner.TriagePolicy`(기본값은 지금 표와 같다)([ADR 0034](docs/adr/0034-gate-eval-and-host-bindings.md)).
+- 정기 실행을 호스트 바인딩으로 붙인다: profile `eval.bindings`(개인 파일에도 쓸 수 있다), `aw eval bind plan|apply`, 호스트 어댑터 `orca-bot` · `cron`. 기존 profile 은 그대로 쓴다.
 - GitHub 트래커가 PR 을 만들 때도 `tracker.github.assignees` 로 담당자를 지정한다. 지정에 실패하면 PR 은 그대로 두고 `WARN=assignee-partial` 로 알린다([ADR 0033](docs/adr/0033-tracker-publish-policy.md)).
 
 ## v0.1.2 — 2026-12-14

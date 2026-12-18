@@ -43,7 +43,7 @@
 | L3 실행 러너 | 작업 항목 하나의 단계를 잇는다: 상태 · 되돌림 · 검사 게이트 · 리뷰 자동 판정 · 머지 전 정렬 | `run-item` |
 | L3a 단계 역할 | 한 단계만 한다: analyze · implement · ship · verify | `stage-*` + `roles/` |
 | L4 감독 | 경로 · 판단 슬롯 · 게이트 인박스 · 승인 · 보안 · 머지 · 인계 · 생존 감시 | `supervise` |
-| L5 기록 | ADR(구조 결정) · CIR(변경 의도) 판정과 번호, 명세와 코드의 어긋남(drift) 판정 | `record-adr` · `record-cir` · `record-drift` |
+| L5 기록 | ADR(구조 결정) · CIR(변경 의도) 판정과 번호, 명세와 코드의 어긋남(drift) 판정, 판정된 게이트로 자동 판정 정책 재생 · 검증기 후보 제안 | `record-adr` · `record-cir` · `record-drift` · `record-eval` |
 
 - 사람은 **결정 · 구현 승인 · 보안 확인 · 머지**에서만 개입한다.
 - 계층 사이는 대화가 아니라 **계약 16개**로 넘긴다([contracts/README.md](contracts/README.md)).
