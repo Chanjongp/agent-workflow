@@ -29,6 +29,7 @@ from awf import bodyguard, fsutil, publish, state
 from awf.tracker_base import D_ID_RE, STATUSES, TrackerBase, TrackerError, apply_check, apply_decision, decision_value
 
 NUM_RE = re.compile(r"^[0-9]+$")
+GH_TIMEOUT_SECONDS = 120
 COMMENT_URL_RE = re.compile(r"#issuecomment-([0-9]+)")
 NOT_FOUND_RE = re.compile(r"HTTP 404|Not Found|Could not resolve to an? (Issue|PullRequest|issue)", re.I)
 REPO_URL_RE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
@@ -151,7 +152,12 @@ class GithubTracker(TrackerBase):
     def _invoke(self, args: list[str], cwd: str | os.PathLike | None = None) -> subprocess.CompletedProcess:
         env = {**os.environ, "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
         try:
-            return subprocess.run([*self.gh, *args], capture_output=True, text=True, cwd=cwd, env=env)
+            return subprocess.run([*self.gh, *args], capture_output=True, text=True, cwd=cwd, env=env,
+                                  timeout=GH_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            # 명령 인자와 부분 응답에는 게시할 내용이 들어갈 수 있다.
+            error = "create-unknown" if args[:2] == ["issue", "create"] else "source"
+            raise TrackerError(1, error, "gh 응답 대기 시간을 넘겼다. 다시 쓰기 전에 원격 결과를 확인한다") from None
         except OSError as exc:
             raise TrackerError(1, "source", f"gh 를 실행하지 못했다: {exc}") from exc
 
@@ -454,8 +460,9 @@ class GithubTracker(TrackerBase):
         fsutil.write_json(path, request)
         try:
             result = self._invoke(["issue", "create", "--repo", self.repo, "--body-file", filename, *args], cwd)
-        except TrackerError:  # 실행 파일을 시작하지 못했다.
-            path.unlink()
+        except TrackerError as exc:
+            if exc.error != "create-unknown":  # 시작하지 못한 요청만 다시 보낼 수 있다.
+                path.unlink()
             raise
         pattern = rf"https://github\.com/{re.escape(self.repo)}/issues/([1-9][0-9]*)"
         matches = [m for line in result.stdout.splitlines() if (m := re.fullmatch(pattern, line.strip(), re.I))]

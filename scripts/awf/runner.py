@@ -101,6 +101,9 @@ def parse_report(text: str) -> Report:
     items, _ = kv_lines(block)
     values: dict[str, list[str]] = {}
     for key, first, cont in items:
+        if key == "DECISIONS":
+            rep.decisions = report_c.decision_rows(first, cont)
+            continue
         vals = ([first] if first else []) + [_item(c) for c in cont]
         values[key] = [v for v in vals if v and v != "none"]
     rep.status = " ".join(values.get("STATUS", []))
@@ -116,7 +119,6 @@ def parse_report(text: str) -> Report:
             rep.checks.append((m.group(1).strip(), m.group(2), (m.group(3) or "").strip()))
     rep.writes = values.get("WRITES", [])
     rep.not_done = " ".join(values.get("NOT_DONE", []))
-    rep.decisions = values.get("DECISIONS", [])
     rep.next_input = " ".join(values.get("NEXT_INPUT", []))
     return rep
 
@@ -328,10 +330,11 @@ def _tolerate_r_heads(text: str) -> str:
     """
     out = []
     for line in text.splitlines():
-        q = decision_c.parse_question_line(line) if decision_c.is_question_line(line) else None
+        row = _item(line.removeprefix("DECISIONS:"))
+        q = decision_c.parse_question_line(row) if decision_c.is_question_line(row) else None
         if q and q["id"].startswith("R-") and not q["unclassified"] and q["cls"] not in decision_c.CLASSES:
-            lead = line[:len(line) - len(line.lstrip())] + ("- " if line.lstrip().startswith("- ") else "")
-            line = lead + unclassified_line(q)
+            head, _, rest = line.partition("|")
+            line = head + "| [unclassified] " + rest.lstrip()
         out.append(line)
     return "\n".join(out)
 
@@ -732,22 +735,40 @@ def _judge(qid: str, q: dict | None, round_k: int, followup_round: int, reasked:
     return "auto_apply", "8"
 
 
+def _triage_rows(text: str, max_lines: int) -> list[str]:
+    """보고 앞의 예시를 판정하지 않는다. 다시 받은 질문만 있는 파일도 읽는다."""
+    if any(line.startswith("STATUS:") for line in text.splitlines()):
+        if report_c.validate(_tolerate_r_heads(text), max_lines=max_lines):
+            raise StateError("판정 전에 보고 형식을 확인한다")
+        rows = parse_report(text).decisions
+    else:
+        rows = []
+        for line in text.splitlines():
+            row = _item(line.removeprefix("DECISIONS:"))
+            if decision_c.is_question_line(row):
+                if decision_c.validate_question_line(_tolerate_r_heads(row)):
+                    raise StateError("판정할 질문의 여섯 칸을 확인한다")
+                rows.append(row)
+            elif re.match(r"^\|?\s*(?:[DQR]-[0-9]+|DESIGN)\s*\|", row):
+                raise StateError("판정할 질문을 표가 아닌 질문 줄로 쓴다")
+    if not rows:
+        raise StateError("판정할 질문 줄이 없다")
+    if len({question_id(row) for row in rows}) != len(rows):
+        raise StateError("판정할 질문 ID 가 겹친다")
+    return rows
+
+
 def triage(prof: dict, key: str, text: str, *, reasked: bool = False, round_k: int | None = None) -> dict:
-    """리뷰 지적 자동 판정. 글 안의 decision/v1 질문 줄을 모두 읽는다(보고 파일을 그대로 넘겨도 된다)."""
+    """리뷰 지적 자동 판정. 보고 파일 또는 질문 줄을 읽는다."""
     data = state_mod.read(prof, key)
     limits = prof["limits"]
     k = round_k or (data.get("rollbacks") or {}).get("review", 0) + 1
     auto = bool(limits["review_auto_triage"])
     buckets = {b: [] for b in ("gate", "auto_apply", "auto_ignore", "followup", "reask")}
-    rules, gate_lines, seen, verdicts = [], [], set(), []
+    rules, gate_lines, verdicts = [], [], []
     history = []
-    for raw in text.splitlines():
-        if not decision_c.is_question_line(raw):
-            continue
+    for raw in _triage_rows(text, int(limits["report_max_lines"])):
         qid = question_id(raw)
-        if qid in seen:
-            continue
-        seen.add(qid)
         q = decision_c.parse_question_line(raw)
         verdict, rule = ("gate", "review_auto_triage=false") if not auto else \
             _judge(qid, q, k, int(limits["review_followup_round"]), reasked)

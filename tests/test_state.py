@@ -8,6 +8,18 @@ from awf import contracts
 
 
 class StateCliTest(AwCase):
+    def test_full_commit_id_with_phone_shaped_digits(self):
+        self.init()
+        digits = "010" + "0" * 8
+        sha = "a" * 12 + digits + "b" * 17
+        self.ok("state", "set", "W-0004", "verified_sha=" + sha)
+        self.assertEqual(self.load()["verified_sha"], sha)
+        self.assertEqual(contracts.validate_file("state", self.state_file("W-0004")), [])
+        for title in (digits, "ref-" + digits, "a" + digits + "b", sha, sha + " " + digits):
+            data = dict(self.load(), item_title=title)
+            errors = contracts.validate_text("state", json.dumps(data))
+            self.assertTrue(any("휴대폰" in error for error in errors))
+
     def init(self, key="W-0004", *extra):
         return self.kv(self.ok("state", "init", key, "--route", "standard", "--run-key", "task-0001", *extra))
 

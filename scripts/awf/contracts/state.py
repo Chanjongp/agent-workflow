@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 
 from .. import REPO_ROOT
 from ..schema import validate as schema_validate
@@ -19,6 +20,7 @@ STAGES = ["intake", "analyze", "approval", "workspace", "implement", "checks", "
 ROLE_STAGES = ["analyze", "implement", "ship", "verify"]
 ROLLBACK_KEYS = ["checks", "review", "verify", "decision"]
 FINISHED = {"done", "closed"}
+COMMIT_FIELD = re.compile(r'"(?:verified_sha|verify_last_sha|pre_rebase_sha)"\s*:\s*"[0-9a-f]{40}"')
 
 
 def parse_time(value: str) -> datetime.datetime | None:
@@ -34,8 +36,13 @@ def validate(text: str) -> list[str]:
     except json.JSONDecodeError as exc:
         return [f"JSON 을 읽지 못했다: {exc}"]
     errors = validate_data(data)
-    errors += pii_errors(text)
+    errors += state_pii_errors(text)
     return errors
+
+
+def state_pii_errors(text: str) -> list[str]:
+    """커밋 전용 필드의 전체 SHA 안에 우연히 이어진 숫자는 연락처가 아니다."""
+    return pii_errors(COMMIT_FIELD.sub(" ", text))
 
 
 def validate_data(data) -> list[str]:

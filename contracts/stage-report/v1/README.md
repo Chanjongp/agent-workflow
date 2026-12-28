@@ -53,6 +53,8 @@ CONTEXT_PCT=41.5
 
 `WRITES` 의 종류: `body` 는 작업 항목 · 전달물 본문 수정, `record` 는 기록(댓글) 추가 · 수정, `change` 는 전달물 생성 · 상태 변경이다.
 
+`DECISIONS`의 첫 질문은 키 옆이나 다음 줄에 쓴다. 질문 줄은 `ID | 질문 | 선택지 | 권장 | 근거 | 선택지별 결과` 순서로 쓴다. 한 보고에서 같은 ID를 두 번 쓰거나 기록 표의 행을 넣으면 러너가 다시 묻는다.
+
 ### STATUS 판단 기준
 
 | STATUS | 언제 쓰는가 |
@@ -113,6 +115,8 @@ CONTEXT_PCT=41.5
   - `bad-status.md` — `STATUS` 값이 계약 밖이다.
   - `bad-writes.md` — `WRITES` 줄에 종류와 위치가 없다.
   - `decision-without-needs.md` — `done` 인데 `DECISIONS` 가 있다.
+  - `repeated-question.md` — 한 보고에서 같은 질문 ID를 두 번 썼다.
+  - `record-row.md` — 질문 줄 자리에 기록 표의 행을 썼다.
   - `design-mixed.md` — `DESIGN` 이 다른 결정 줄과 섞였다.
   - `missing-keys.md` — 필수 키가 빠졌다.
   - `pii.md` — 이메일 주소가 있다.

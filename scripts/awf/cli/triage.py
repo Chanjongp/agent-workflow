@@ -1,6 +1,6 @@
 """aw triage <key> <R 줄 파일> — 리뷰 지적 자동 판정(overview 9절). 로직은 awf.runner.triage.
 
-파일 안의 decision/v1 질문 줄을 모두 읽는다(ship 보고 파일을 그대로 넘겨도 된다). 다시 받기(NEXT=reask)면 상태의 `reasks.triage` 만 1 올린다.
+질문 줄 파일 또는 마지막 보고의 DECISIONS 를 읽는다. 다시 받기(NEXT=reask)면 상태의 `reasks.triage` 만 1 올린다.
 출력: KEY=value 줄 → `CARD auto_handled | …` 줄(있으면) → 게이트로 올릴 질문 줄 원문.
 """
 

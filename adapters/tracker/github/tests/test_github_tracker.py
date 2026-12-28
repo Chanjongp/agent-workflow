@@ -385,6 +385,28 @@ class CreateTest(GithubTrackerTestBase):
         self.assertEqual(len(self.writes()), 1)
         self.assertFalse(self.journal("new-todo"))
 
+    def test_timeout_after_issue_creation_keeps_pending_request(self):
+        run = subprocess.run
+
+        def lose_response(cmd, **kwargs):
+            result = run(cmd, **kwargs)
+            if cmd[len(self.t.gh):][:2] == ["issue", "create"]:
+                self.assertGreater(kwargs.get("timeout", 0), 0)
+                raise subprocess.TimeoutExpired(cmd, kwargs["timeout"], output=result.stdout)
+            return result
+
+        with mock.patch.object(subprocess, "run", side_effect=lose_response):
+            self.assertTrackerError(1, "create-unknown", self.create)
+        self.assertTrackerError(1, "create-unknown", self.create)
+        self.assertEqual(len(self.writes()), 1)
+        self.assertFalse(self.journal("new-todo"))
+
+    def test_read_timeout_omits_command_and_output(self):
+        timeout = subprocess.TimeoutExpired(["hidden-arg"], 1, output="hidden-output")
+        with mock.patch.object(subprocess, "run", side_effect=timeout):
+            error = self.assertTrackerError(1, "source", self.t._run, ["api", "user"])
+        self.assertNotIn("hidden", error.reason)
+
     def test_foreign_url_is_not_accepted(self):
         self.write_fake({**self.fake(), "create_url": "https://github.com/other/repo/issues/42"})
         self.assertTrackerError(1, "create-unknown", self.create)

@@ -502,6 +502,36 @@ class ChecksGateTest(RunnerCase):
 
 
 class TriageTest(RunnerCase):
+    def test_inline_question_survives_report_and_triage(self):
+        finding = r_line(1, "[security/Major] app.py:2 — 접근 범위")
+        body = report("needs_decision", "ship", decisions=[finding, "  - " + D_LINE])
+        body = body.replace("DECISIONS:\n", "DECISIONS: ")
+        # 보고 앞의 예시와 예전 보고는 이번 판정에 섞이지 않는다.
+        text = report("needs_decision", "ship", decisions=[r_line(2, "예시")]) + body
+        self.assertEqual(self.apply(text)["NEXT"], "triage")
+        result, _ = self.triage([text])
+        self.assertEqual((result["GATE"], result["REASK"]), ("R-1,D-1", ""))
+
+    def test_unclassified_inline_question_is_reasked(self):
+        finding = r_line(3, "app.py:1 — 안내 문구")
+        body = report("needs_decision", "ship", decisions=[finding]).replace("DECISIONS:\n", "DECISIONS: ")
+        self.assertEqual(self.apply(body)["NEXT"], "triage")
+        self.assertEqual(self.triage([body])[0]["REASK"], "R-3")
+        self.assertEqual(self.triage(["DECISIONS: " + finding], "--reasked")[0]["GATE"], "R-3")
+
+    def test_ambiguous_questions_do_not_advance_ship(self):
+        finding = r_line(1, "[test/Minor] test.py:3 — 빈 목록")
+        for rows in ([finding, "- " + finding], ["| " + finding + " |"], [finding.replace("R-1 |", "R-1|")]):
+            with self.subTest(rows=rows):
+                body = report("needs_decision", "ship", decisions=rows)
+                self.assertEqual(self.apply(body, code=1)["NEXT"], "reask")
+        self.assertEqual(len(self.ledger_rows()), 1)
+
+    def test_no_judgement_for_missing_or_duplicate_questions(self):
+        for text in ("DECISIONS:", D_LINE + "\n" + D_LINE, D_LINE + "\n| R-2 |", "R-1 | 누락"):
+            self.assertEqual(self.aw("triage", self.key, self.write("bad.md", text))[0], 2)
+        self.assertEqual(json.loads(self.ok("gates", "history", self.key)), [])
+
     def triage(self, lines, *extra) -> tuple[dict, str]:
         out = self.ok("triage", self.key, self.write("r.md", "\n".join(lines) + "\n"), *extra)
         return self.kv(out), out

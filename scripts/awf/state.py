@@ -21,7 +21,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .contracts import state as state_contract
-from .contracts._common import pii_errors
 
 KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 RUN_KEY_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
@@ -113,7 +112,7 @@ def locked(path: Path):
 
 
 def validate(data: dict) -> list[str]:
-    return state_contract.validate_data(data) + pii_errors(json.dumps(data, ensure_ascii=False))
+    return state_contract.validate_data(data) + state_contract.state_pii_errors(json.dumps(data, ensure_ascii=False))
 
 
 def read(prof: dict, key: str) -> dict:

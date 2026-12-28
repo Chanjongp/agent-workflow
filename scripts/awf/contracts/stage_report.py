@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from ._common import kv_lines, pii_errors
-from .decision import validate_question_line
+from .decision import is_question_line, validate_question_line
 
 KEYS = ["STATUS", "STAGE", "ARTIFACTS", "CHECKS", "WRITES", "NOT_DONE", "DECISIONS", "NEXT_INPUT"]
 REQUIRED = ["STATUS", "STAGE", "ARTIFACTS", "CHECKS", "WRITES", "NOT_DONE", "NEXT_INPUT"]
@@ -115,21 +115,29 @@ def _artifacts(data: dict) -> list[str]:
     return errors
 
 
+def decision_rows(first: str, cont: list[str]) -> list[str]:
+    """키 옆 질문과 이어지는 질문에서 목록 기호를 한 번만 뗀다."""
+    rows = ([first] if first and first != "none" else []) + cont
+    return [line.strip().removeprefix("- ").strip() for line in rows if line.strip()]
+
+
 def _decisions(data: dict, status: str, stage: str) -> list[str]:
     errors: list[str] = []
-    rows: list[str] = []
-    if "DECISIONS" in data:
-        first, cont = data["DECISIONS"]
-        rows = [r.strip() for r in ([first] if first and first != "none" else []) + cont if r.strip()]
+    rows = decision_rows(*data.get("DECISIONS", ("", [])))
     if status == "needs_decision" and not rows:
         errors.append("needs_decision 인데 DECISIONS 가 없다")
     if status != "needs_decision" and rows:
         errors.append("DECISIONS 는 needs_decision 일 때만 쓴다")
     ids = []
     for row in rows:
-        row = row[2:] if row.startswith("- ") else row
+        if not is_question_line(row) or row.startswith("- "):
+            errors.append("DECISIONS 에는 ID 뒤에 공백과 | 가 오는 질문 줄을 쓴다")
+            continue
         errors += validate_question_line(row)
-        ids.append(row.split("|", 1)[0].strip())
+        qid = row.split("|", 1)[0].strip()
+        if qid in ids:
+            errors.append(f"DECISIONS 에 {qid} 가 두 번 나온다")
+        ids.append(qid)
     if "DESIGN" in ids:
         if len(ids) > 1:
             errors.append("DESIGN 은 다른 결정 줄 없이 혼자 쓴다")
