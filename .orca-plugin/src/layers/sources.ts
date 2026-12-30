@@ -1,6 +1,6 @@
 // 파일과 백엔드 응답을 읽어 계층 판정에 쓸 값으로 바꾼다.
 import { BOARD_DECISION_ID, gateChoices, gateOptions } from '../gate-choices'
-import { gateItemOf, ownsObjective, parseTitle } from '../model'
+import { gateItemOf, ownsObjective, parseTitle, readRuns } from '../model'
 import type { OrchestratorKind } from '../target'
 import { prNumberOf } from './items'
 import type { AwItem, AwGate, AwTask, LayersInput, ManualEntry, PrState, SpecInfo } from './schema'
@@ -169,8 +169,7 @@ async function readInline(io: LayersIo, stateDir: string, project: string, maxRu
 /** orca 백엔드: 목표의 첫 낱말이 aw:<project>인 Run의 Task · 게이트. 구조화 필드는 제목 · 질문 직렬화에서 다시 읽는다. */
 async function readOrca(io: LayersIo, project: string, stateDir: string): Promise<{ runs: number; tasks: AwTask[]; gates: AwGate[]; errors: string[] }> {
   const errors: string[] = []
-  const list = await io.orca(['orchestration', 'run-list', '--json'])
-  const runs = (isRecord(list) && Array.isArray(list.runs) ? list.runs.filter(isRecord) : []).filter(
+  const runs = (await readRuns((args) => io.orca(args))).filter(
     (r) => r.legacy !== true && ownsObjective(str(r.objective), project)
   )
   const tasks: AwTask[] = []

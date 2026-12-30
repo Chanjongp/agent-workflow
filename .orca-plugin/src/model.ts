@@ -350,13 +350,40 @@ function matchesProject(objective: string, project: string): boolean {
   return ownsObjective(objective, project) || objectivePrefix(objective) === project
 }
 
+/** Run·워커 목록을 끝까지 읽어야 누락과 실제 종료를 구분할 수 있다. */
+async function readPages(exec: Exec, command: string, key: string, scope: string[]): Promise<Rec[]> {
+  const args = ['orchestration', command, ...scope, '--limit', '100', '--json']
+  const result: Rec[] = []
+  const seen = new Set<string>()
+  let next = args
+  for (let page = 0; page < 50; page++) {
+    const raw = await exec(next)
+    const entries = isRec(raw) ? raw[key] : raw
+    if (!Array.isArray(entries) || !entries.every(isRec)) {
+      throw new Error(`${command} 목록 형식을 확인하세요`)
+    }
+    result.push(...entries)
+    const cursor = isRec(raw) ? raw.nextCursor : null
+    if (cursor == null || cursor === '') return result
+    if (typeof cursor !== 'string' || /^-|[\r\n\0]/.test(cursor) || seen.has(cursor)) {
+      throw new Error(`${command} 다음 쪽을 식별할 수 없어요`)
+    }
+    seen.add(cursor)
+    next = [...args, '--cursor', cursor]
+  }
+  throw new Error(`${command} 목록이 50쪽을 넘었어요`)
+}
+
+export function readRuns(exec: Exec): Promise<Rec[]> {
+  return readPages(exec, 'run-list', 'runs', [])
+}
+
 async function listRuns(exec: Exec, project: string): Promise<RunOption[]> {
   if (!project) {
     return []
   }
   // run-list 가 실패하면 보드가 보여 줄 것이 없으므로 그대로 던진다.
-  const raw = await exec(['orchestration', 'run-list', '--json'])
-  return rows(raw, 'runs')
+  return (await readRuns(exec))
     .filter((r) => !r.legacy)
     .map((r) => ({ id: str(r.id) ?? '', objective: str(r.objective) ?? '' }))
     .filter((r) => RUN_ID.test(r.id) && matchesProject(r.objective, project))
@@ -392,8 +419,8 @@ function pendingGateArgs(runId: string): string[] {
   return ['orchestration', 'gate-list', '--run', runId, '--status', 'pending', '--json', '--full']
 }
 
-export function workerListArgs(runId: string): string[] {
-  return ['orchestration', 'worker-list', '--run', runId, '--limit', '100', '--json']
+export function readWorkers(exec: Exec, runId: string): Promise<Rec[]> {
+  return readPages(exec, 'worker-list', 'workers', ['--run', runId])
 }
 
 interface WorkerAssessment {
@@ -474,7 +501,7 @@ export async function buildSummary(exec: Exec, run: string | undefined, project 
   const [tasksRaw, gatesRaw, workersRaw] = await Promise.all([
     exec(taskListArgs(runId)),
     exec(pendingGateArgs(runId)),
-    exec(workerListArgs(runId))
+    readWorkers(exec, runId)
   ])
   const tasks = rows(tasksRaw, 'tasks')
   const quiet: Safe = async (_label, run) => run().catch(() => null)
@@ -647,7 +674,7 @@ export async function buildSnapshot(
     exec(taskListArgs(runId)),
     safe('run-show', () => exec(['orchestration', 'run-show', '--id', runId, '--json', '--full'])),
     safe('gate-list', () => exec(pendingGateArgs(runId)), 'gate-list'),
-    safe('worker-list', () => exec(workerListArgs(runId)), 'worker-list'),
+    safe('worker-list', () => readWorkers(exec, runId), 'worker-list'),
     findSupervisor(exec, readText, opts, runId, objective, errors)
   ])
 

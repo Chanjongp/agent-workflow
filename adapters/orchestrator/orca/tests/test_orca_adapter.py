@@ -131,6 +131,29 @@ class SelectTest(OrcaTestBase):
 
 
 class RunTest(OrcaTestBase):
+    def test_project_filter_applies_across_pages(self):
+        pages = [{"runs": [{"id": "run_x", "objective": "aw:other"}], "nextCursor": "after-x"},
+                 {"runs": [{"id": self.run, "objective": "aw:todo"}]}]
+        with mock.patch.object(self.b, "call", side_effect=pages) as call:
+            self.assertEqual(self.b._runs(), pages[1]["runs"])
+            self.assertEqual(self.b._runs(), pages[1]["runs"])
+        self.assertEqual(call.call_args_list, [mock.call("run-list", "--limit", "100"),
+                                               mock.call("run-list", "--limit", "100", "--cursor", "after-x")])
+
+    def test_incomplete_lists_are_not_cached(self):
+        self.b.PAGE_LIMIT = 2
+        first = {"runs": [{"id": self.run, "objective": "aw:todo"}], "nextCursor": "one"}
+        for last in (first, {"runs": [], "nextCursor": "two"}, {"runs": None},
+                     {"runs": [], "nextCursor": "--full"}):
+            with self.subTest(last=last), mock.patch.object(self.b, "call", side_effect=[first, last]):
+                self.assertCode(1, "source", self.b._runs)
+        self.assertEqual([r["id"] for r in self.b._runs()], [self.run])
+
+    def test_worker_cursor_cycle_stops_the_read(self):
+        with mock.patch.object(self.b, "call", return_value={"workers": [], "nextCursor": "same"}) as call:
+            self.assertCode(1, "source", self.b._workers, self.run)
+        self.assertEqual(call.call_count, 2)
+
     def test_open_prefix_current_use(self):
         self.assertEqual(self.b.run_json(self.run)["objective"], "aw:todo 둘째 주")
         self.assertTrue(self.b.owns_objective("aw:todo 둘째 주"))

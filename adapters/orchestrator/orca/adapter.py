@@ -334,9 +334,31 @@ class OrcaBackend(BackendBase):
     def owns_objective(self, objective: str) -> bool:
         return str(objective).split()[:1] == [self.prefix]
 
+    PAGE = 100
+    PAGE_LIMIT = 50
+
+    def _list_rows(self, command: str, field: str, *args: str):
+        """목록이 중간에 끊기면 일부 행만 캐시에 넣지 않는다."""
+        seen = set()
+        page_args = (*args, "--limit", str(self.PAGE))
+        for _ in range(self.PAGE_LIMIT):
+            page = self.call(command, *page_args)
+            rows = page.get(field) if isinstance(page, dict) else None
+            if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+                raise BackendError(1, "source", f"{command} 목록 형식이 잘못됐다")
+            yield from rows
+            cursor = page.get("nextCursor")
+            if cursor is None or cursor == "":
+                return
+            if not isinstance(cursor, str) or cursor in seen or re.search(r"^-|[\r\n\x00]", cursor):
+                raise BackendError(1, "source", f"{command} 다음 쪽을 식별할 수 없다")
+            seen.add(cursor)
+            page_args = (*args, "--limit", str(self.PAGE), "--cursor", cursor)
+        raise BackendError(1, "source", f"{command} 목록이 {self.PAGE_LIMIT}쪽을 넘었다")
+
     def _runs(self) -> list[dict]:
         def load():
-            rows = self.call("run-list").get("runs") or []
+            rows = self._list_rows("run-list", "runs")
             return [{"id": r["id"], "objective": r.get("objective", "")} for r in rows
                     if r.get("id") and self.owns_objective(r.get("objective", ""))]
         return self._cached("runs", load)
@@ -606,18 +628,9 @@ class OrcaBackend(BackendBase):
         out["last_activity"] = max((t for t in times if t), default=None)
         return out
 
-    PAGE = 100
-
     def _workers(self, run: str) -> list[dict]:
         def load():
-            rows, cursor = [], None
-            for _ in range(50):
-                args = ["--run", run, "--limit", str(self.PAGE)] + (["--cursor", cursor] if cursor else [])
-                r = self.call("worker-list", *args)
-                rows += r.get("workers") or []
-                cursor = r.get("nextCursor")
-                if not cursor:
-                    break
+            rows = self._list_rows("worker-list", "workers", "--run", run)
             recs = [self._worker_rec(w, run) for w in rows if w.get("dispatchId") or w.get("id")]
             return sorted(recs, key=lambda w: (str(w.get("started_at")), w["id"]))
         return self._cached(("workers", run), load)

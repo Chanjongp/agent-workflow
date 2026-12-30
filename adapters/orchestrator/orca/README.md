@@ -149,7 +149,7 @@ orca 위에서는 새 세션을 orca 탭으로 띄운다. 런타임 어댑터(cl
 5. **escalation 메일은 ask 뒤에도 온다**: 턴을 끝내고 답을 기다리는 워커에 대해서도 종료 · 유실 알림이 온다. 질문 게이트가 pending 이면 멈춤이 아니다.
 6. **작업 공간 지정이 거부될 때**: `--worktree path:<경로>` 가 거부되면 `orca worktree list` 로 등록 여부를 보고, 한 번만 `--worktree current` 로 띄운 뒤 사람에게 알린다.
 7. **취소**: Task 를 취소하려면 워커를 멈추거나(`worker-stop`) 버린 뒤(`worker-abandon`) `task-update --status failed --result cancelled` 를 한다. 나중 `worker-start --retry-of` 가 그 Task 를 다시 연다. backend/v1 은 다시 하기를 새 Task 로 하므로 이 경로를 쓰지 않는다.
-8. **목록 범위**: `worker-list` 를 `--run` 없이 부르면 이 세션에 묶인 Run 만 본다. 생존 감시는 옛 Run 의 워커도 보려고 Run 마다 `--run` 을 준다.
+8. **목록 범위**: `worker-list` 를 `--run` 없이 부르면 이 세션에 묶인 Run 만 본다. 생존 감시는 옛 Run 의 워커도 보려고 Run 마다 `--run` 을 준다. 어댑터는 Run과 워커 목록을 한 쪽에 최대 100행씩 읽는다. 첫 쪽에 해당 프로젝트가 없어도 `nextCursor`가 있으면 다음 쪽을 읽는다. 커서가 반복되거나 50쪽을 읽어도 목록이 이어지면 `1 source`로 멈춘다. 이때는 일부 행만 보고 열린 작업 수를 판단하지 않는다.
 9. **옛 대기 Task 는 `completed` 로 닫는다**: 대기 Task 를 `ready` 로 두면 재개할 때 감독이 워커를 띄운다.
 
 ## 구현 메모 (2026-12-11, orca 1.4.288 읽기 명령 실측)

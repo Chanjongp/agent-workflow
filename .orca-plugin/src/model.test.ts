@@ -127,6 +127,38 @@ const receipt = JSON.stringify({ run: RUN, new_session: 'sess-123', new_session_
 
 const options = { tailLines: 2, receiptsDir: '/state/runs/', project: 'todo-app', now: 1893500000000 }
 
+test('Run과 워커를 다음 쪽에서도 찾는다', async () => {
+  const fallback = fakeExec()
+  const exec: Exec = async (args) => {
+    const key = args[1] === 'run-list' ? 'runs' : args[1] === 'worker-list' ? 'workers' : null
+    if (key) {
+      if (key === 'workers') assert.deepEqual(args.slice(2, 4), ['--run', RUN])
+      if (!args.includes('--cursor')) return { [key]: [], nextCursor: key }
+      assert.equal(args[args.indexOf('--cursor') + 1], key)
+    }
+    return fallback(args)
+  }
+  const snap = await buildSnapshot(exec, async () => null, options)
+  assert.equal(snap.runId, RUN)
+  assert.equal(snap.workers[0]?.terminal, 'structworker_w1')
+  assert.deepEqual((await buildSummary(exec, undefined, options.project)).counts, snap.counts)
+})
+
+test('반복된 커서의 앞쪽 결과를 전체 목록으로 쓰지 않는다', async () => {
+  const exec = fakeExec({ 'orchestration run-list': { runs: [], nextCursor: 'loop' } })
+  await assert.rejects(buildSnapshot(exec, async () => null, options), /다음 쪽/)
+  const broken = fakeExec({ 'orchestration worker-list': { workers: [], nextCursor: 'loop' } })
+  const snap = await buildSnapshot(broken, async () => null, options)
+  assert.ok(snap.unavailable.includes('worker-list'))
+})
+
+test('Run이 50쪽 뒤에도 이어지면 중단한다', async () => {
+  let page = 0
+  const exec: Exec = async () => ({ runs: [], nextCursor: String(++page) })
+  await assert.rejects(buildSnapshot(exec, async () => null, options), /50쪽/)
+  assert.equal(page, 50)
+})
+
 test('picks the project run and builds worker, queue and recent rows', async () => {
   const calls: string[][] = []
   const read = async (path: string) => (path === `/state/runs/${RUN}/launch-receipt.json` ? receipt : null)

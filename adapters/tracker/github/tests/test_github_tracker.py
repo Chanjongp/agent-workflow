@@ -748,6 +748,65 @@ class CliTest(GithubTrackerTestBase):
         self.assertIn("STATE=unknown", r.stdout)
 
 
+class CreationResponseTest(GithubTrackerTestBase):
+    def test_comment_timeout_depends_on_operation(self):
+        invoke = self.t.comment
+        args = dict(key="42", role="analyze", rid="42", body=PLAN)
+        expired = subprocess.TimeoutExpired(["omitted"], 1, output="omitted")
+        with mock.patch.object(subprocess, "run", side_effect=expired):
+            self.assertTrackerError(1, "source", invoke, **args)
+        with mock.patch.object(self.t, "_target", return_value=self.fake()["issues"]["42"]), \
+                mock.patch.object(subprocess, "run", side_effect=expired):
+            err = self.assertTrackerError(1, "create-unknown", invoke, **args)
+        self.assertNotIn("omitted", err.reason)
+        self.assertFalse(self.journal())
+
+    def test_comment_requires_one_matching_url(self):
+        url = "https://github.com/o/r/issues/42#issuecomment-52"
+        args = dict(key="42", role="analyze", rid="42", body=PLAN)
+        with mock.patch.object(self.t, "_target", return_value=self.fake()["issues"]["42"]), \
+                mock.patch.object(subprocess, "run") as run:
+            for text in ("omitted", url.replace("/42", "/44"), url + "\n" + url):
+                run.return_value = subprocess.CompletedProcess([], 0, text)
+                err = self.assertTrackerError(1, "create-unknown", self.t.comment, **args)
+                self.assertNotIn("omitted", err.reason)
+            self.assertFalse(self.journal())
+            run.return_value = subprocess.CompletedProcess([], 0, url + "\nomitted")
+            self.assertEqual(self.t.comment(**args), {"RECORD": "52", "LOCATION": url})
+            self.assertEqual(self.journal()[0]["location"], url)
+
+    def test_pr_comment_receipt_survives_command_failure(self):
+        self.set_state("42", item_id="42", change_ref="43")
+        url = "https://github.com/o/r/pull/43#issuecomment-53"
+        invoke = self.t._invoke
+
+        def respond(args, *a, **kw):
+            if args[:2] == ["pr", "comment"]:
+                return subprocess.CompletedProcess(args, 1, url)
+            return invoke(args, *a, **kw)
+
+        with mock.patch.object(self.t, "_invoke", side_effect=respond):
+            err = self.assertTrackerError(1, "source", self.t.comment, key="42", role="ship", rid="43", body="검토")
+        self.assertEqual(err.extra, {"RECORD": "53", "LOCATION": url})
+        self.assertEqual(self.journal()[0]["id"], "53")
+
+    def test_pr_receipt_matches_repo_and_number(self):
+        self.set_state("42", branch="topic")
+        args = dict(key="42", role="ship", item=None, branch="topic", title="문구", body="설명")
+        local = subprocess.CompletedProcess([], 0, "# branch.oid abc\n# branch.head topic\n")
+        ref = subprocess.CompletedProcess([], 0, '{"object":{"sha":"abc"}}')
+        receipt = {"number": 43, "html_url": "https://github.com/o/r/pull/43", "head": {"sha": "abc"}}
+        for response in (subprocess.TimeoutExpired(["omitted"], 1), subprocess.CompletedProcess([], 0, "omitted"),
+                         subprocess.CompletedProcess([], 0, json.dumps({**receipt, "number": 44}))):
+            with mock.patch.object(subprocess, "run", side_effect=[local, ref, response]):
+                err = self.assertTrackerError(1, "create-unknown", self.t.create_change, **args)
+                self.assertNotIn("omitted", err.reason)
+                self.assertFalse(self.journal())
+        with mock.patch.object(subprocess, "run", side_effect=[local, ref, subprocess.CompletedProcess(
+                [], 0, json.dumps(receipt))]):
+            self.assertEqual(self.t.create_change(**args)["CHANGE"], "43")
+
+
 class DeliveryTest(GithubTrackerTestBase):
     def test_create_link_and_post_review(self):
         git = ["git", "-C", str(self.repo)]

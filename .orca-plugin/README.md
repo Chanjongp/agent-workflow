@@ -242,7 +242,8 @@ orca 플러그인 API 에는 Run · Task · 게이트 조회가 없다. 그래�
 
 - CLI 프로세스 하나가 Electron(약 75MB)이라 orca · gh 를 합쳐 동시에 4개까지만 띄운다.
 - 같은 Run 의 스냅샷 요청이 3초 안에 겹치면 한 번만 만든다. 감독 현황도 같다.
-- 감독 현황은 스냅샷 하나를 만드는 동안 같은 CLI 호출(`task-list` · `worker-list`)을 한 번만 한다.
+- Run과 워커 목록은 한 쪽에 최대 100행씩 읽는다. 다음 쪽이 있으면 이어 읽는다. 커서가 반복되거나 50쪽 안에 끝나지 않으면 해당 목록을 조회 실패로 표시한다.
+- 감독 현황은 스냅샷 하나를 만드는 동안 같은 CLI 호출(`task-list` · `worker-list`의 같은 쪽)을 한 번만 한다.
 - inline Run 의 감독 현황은 `<state_dir>/runs/<run>` 의 `run.json` · `tasks` · `workers` · `messages` · `gates` 파일을 읽고 Orca CLI 를 부르지 않는다.
 - `task-list` 를 읽지 못하면 Run 보기는 이전 화면을 그대로 두고 오류를 위에 보인다.
 

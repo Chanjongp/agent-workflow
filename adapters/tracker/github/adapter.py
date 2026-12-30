@@ -30,7 +30,6 @@ from awf.tracker_base import D_ID_RE, STATUSES, TrackerBase, TrackerError, apply
 
 NUM_RE = re.compile(r"^[0-9]+$")
 GH_TIMEOUT_SECONDS = 120
-COMMENT_URL_RE = re.compile(r"#issuecomment-([0-9]+)")
 NOT_FOUND_RE = re.compile(r"HTTP 404|Not Found|Could not resolve to an? (Issue|PullRequest|issue)", re.I)
 REPO_URL_RE = re.compile(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$")
 
@@ -149,15 +148,18 @@ class GithubTracker(TrackerBase):
             self._repo = m.group(1)
         return self._repo
 
-    def _invoke(self, args: list[str], cwd: str | os.PathLike | None = None) -> subprocess.CompletedProcess:
+    def _invoke(self, args: list[str], cwd: str | os.PathLike | None = None, *,
+                creating: bool = False) -> subprocess.CompletedProcess:
         env = {**os.environ, "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
         try:
             return subprocess.run([*self.gh, *args], capture_output=True, text=True, cwd=cwd, env=env,
                                   timeout=GH_TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, UnicodeDecodeError) as exc:
             # 명령 인자와 부분 응답에는 게시할 내용이 들어갈 수 있다.
-            error = "create-unknown" if args[:2] == ["issue", "create"] else "source"
-            raise TrackerError(1, error, "gh 응답 대기 시간을 넘겼다. 다시 쓰기 전에 원격 결과를 확인한다") from None
+            reason = "gh 응답 대기 시간을 넘겼다" if isinstance(exc, subprocess.TimeoutExpired) else "gh 응답을 읽지 못했다"
+            if creating:
+                raise TrackerError(1, "create-unknown", reason + ". 다시 쓰기 전에 원격 결과를 확인한다") from None
+            raise TrackerError(1, "source", reason + ". 다시 쓰기 전에 원격 결과를 확인한다") from None
         except OSError as exc:
             raise TrackerError(1, "source", f"gh 를 실행하지 못했다: {exc}") from exc
 
@@ -459,7 +461,8 @@ class GithubTracker(TrackerBase):
         # 응답 유실이나 프로세스 중단 뒤에도 같은 요청을 다시 보내지 않는다.
         fsutil.write_json(path, request)
         try:
-            result = self._invoke(["issue", "create", "--repo", self.repo, "--body-file", filename, *args], cwd)
+            result = self._invoke(["issue", "create", "--repo", self.repo, "--body-file", filename, *args],
+                                  cwd, creating=True)
         except TrackerError as exc:
             if exc.error != "create-unknown":  # 시작하지 못한 요청만 다시 보낼 수 있다.
                 path.unlink()
@@ -672,20 +675,24 @@ class GithubTracker(TrackerBase):
         else:
             self._own_item(key, n)
         self._check_public(key, item=None if is_pr else n, source=data, body=body, attachments=attachments)
-        out_text = self._with_body_file(body, lambda f: self._run(
+        response = self._with_body_file(body, lambda f: self._invoke(
             ["pr" if is_pr else "issue", "comment", n, "--repo", self.repo, "--body-file", f, *self._attach_args(attachments)],
-            cwd=base_dir or os.getcwd(), partial=bool(attachments)))
-        m = COMMENT_URL_RE.search(out_text)
-        if not m:
-            raise TrackerError(1, "source", f"댓글은 달렸을 수 있으나 기록 ID 를 읽지 못했다: {out_text.strip()[:200]}")
-        rec = m.group(1)
-        location = out_text.strip().splitlines()[-1].strip()
+            cwd=base_dir or os.getcwd(), creating=True))
+        # 첨부 일부가 빠지면 종료 코드가 0이 아니어도 댓글 주소는 남는다.
+        target = "(?:pull|issues)" if is_pr else "issues"
+        url = re.compile(rf"https://github\.com/{re.escape(self.repo)}/{target}/{n}#issuecomment-([1-9][0-9]*)", re.I)
+        receipts = [m for line in response.stdout.splitlines() if (m := url.fullmatch(line.strip()))]
+        if len(receipts) != 1:
+            raise TrackerError(1, "create-unknown", "댓글 번호를 확인하지 못했다. 대상의 댓글 목록을 먼저 확인한다")
+        location, rec = receipts[0][0], receipts[0][1]
         self._journal_add(key, role, "comment", "record", rec, location=location)
         out = {"RECORD": rec, "LOCATION": location}
         if attachments:
             missing = self._missing(self._body(self._comment(rec)), attachments)
             if missing:
                 raise TrackerError(5, "attach-partial", "첨부 일부를 올리지 못했다", MISSING=missing, **out)
+        if response.returncode:
+            raise TrackerError(1, "source", "댓글 주소를 받았지만 명령이 실패했다. 이 댓글을 먼저 확인한다", **out)
         return out
 
     def edit_comment(self, *, key: str, role: str, record: str, body: str, attachments=None,
@@ -833,16 +840,25 @@ class GithubTracker(TrackerBase):
             remote_sha = (remote.get("object") or {}).get("sha") if isinstance(remote, dict) else None
             if not fields.get("branch.oid") or remote_sha != fields["branch.oid"]:
                 raise TrackerError(3, "not-pushed", "로컬 HEAD 와 원격 브랜치가 다르다")
-            result = self._with_body_file(body, lambda path: self._api(
-                f"repos/{self.repo}/pulls", "-X", "POST", "-f", f"title={title}", "-F", f"body=@{path}",
-                "-f", f"base={expected}", "-f", f"head={branch}"))
-            if not isinstance(result, dict) or not result.get("number") or not result.get("html_url"):
-                raise TrackerError(1, "source", "생성 결과를 모르므로 원격 PR 을 확인한다")
-            change, url = str(result["number"]), result["html_url"]
+            response = self._with_body_file(body, lambda path: self._invoke(
+                ["api", "-X", "POST", "-f", f"title={title}", "-F", f"body=@{path}",
+                 "-f", f"base={expected}", "-f", f"head={branch}", f"repos/{self.repo}/pulls"], creating=True))
+            try:
+                result = json.loads(response.stdout)
+            except ValueError:
+                result = None
+            number = result.get("number") if isinstance(result, dict) else None
+            url = result.get("html_url") if isinstance(result, dict) else None
+            if (type(number) is not int or number <= 0 or not isinstance(url, str)
+                    or url.casefold() != f"https://github.com/{self.repo}/pull/{number}".casefold()):
+                raise TrackerError(1, "create-unknown", "PR 번호와 주소를 확인하지 못했다. 원격에서 작업 브랜치의 PR을 확인한다")
+            change = str(number)
             self._journal_add(key, role, "create_change", "change", change, location=url)
-            if (result.get("head") or {}).get("sha") != fields["branch.oid"]:
+            if not isinstance(result.get("head"), dict) or result["head"].get("sha") != fields["branch.oid"]:
                 raise TrackerError(3, "head-moved", "PR 생성 도중 머리가 바뀌었다", CHANGE=change)
             out = {"CHANGE": change, "LOCATION": url, "RELATION": relation or "none"}
+            if response.returncode:
+                raise TrackerError(1, "source", "PR 주소를 받았지만 명령이 실패했다. 이 PR을 먼저 확인한다", **out)
             warning = self._assign_change(change)
             if warning:
                 out["WARN"] = warning

@@ -8,7 +8,7 @@ import {
   parseTitle,
   SAFE_ID,
   taskListArgs,
-  workerListArgs,
+  readWorkers,
   worktreeIdOf,
   type Exec,
   type GateRow,
@@ -619,7 +619,7 @@ async function orcaSupervision(io: SupervisionIo, opts: SupervisionOptions): Pro
   const notes = { inbox: null as string | null }
   const [tasksRaw, workersRaw, inboxRaw, ledgerText] = await Promise.all([
     quiet(exec(taskListArgs(runId))),
-    quiet(exec(workerListArgs(runId))),
+    quiet(readWorkers(exec, runId)),
     exec(['orchestration', 'inbox', '--run', runId, '--limit', String(limit), '--full', '--json']).catch((e: unknown) => {
       errors.push(`inbox: ${errorText(e)}`)
       notes.inbox = '메시지를 읽지 못했어요'
