@@ -7,6 +7,7 @@
   "created_at": "2026-12-09T09:40:00+09:00",
   "updated_at": "2026-12-09T11:05:12+09:00",
   "rollbacks": {"checks": 1, "review": 0, "verify": 0, "decision": 0},
+  "reasks": {"implement": 1},
   "owner": {"run_key": "task-0007", "since": "2026-12-09T10:02:00+09:00"},
   "item_id": "W-0004",
   "item_title": "로그인 실패 안내 문구",

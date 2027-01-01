@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "ask-0002",
+  "run": "run-20260101-0900",
+  "type": "question",
+  "from": "wrk-0001",
+  "to": "coordinator",
+  "thread": "ask-0002",
+  "subject": null,
+  "created_at": "2026-01-01T09:05:00Z",
+  "handled": false,
+  "handled_at": null,
+  "auto": false,
+  "outcome": null,
+  "body": "QUESTION W-0001 implement\nD-2 | 완료를 되돌리는 버튼 문구도 함께 바꿀까 | 1) 그대로 둔다 / 2) 함께 바꾼다 | 1 | 요청 범위는 완료 버튼 하나다",
+  "task": "task-0001",
+  "item": "W-0001"
+}

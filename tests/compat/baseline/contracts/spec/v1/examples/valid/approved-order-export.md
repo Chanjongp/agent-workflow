@@ -8,6 +8,10 @@ revisions:
   - 2026-11-02 처음 승인 — 설계 리뷰를 통과했다
   - 2026-11-04 S2 의 기간 기준을 주문일로 고침 — 결제일 기준은 결제 전 주문을 빠뜨린다
 domain: orders
+local_aliases:
+  - UI_DIR=주문 화면 폴더
+local_id_patterns:
+  - 지적 K[0-9]+
 source: markdown-prd
 source_ref: order-export-prd.md
 work_dir: ~/work/shop/order-export

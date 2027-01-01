@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "msg-0001",
+  "run": "run-20260101-0900",
+  "type": "reply",
+  "from": "coordinator",
+  "to": "wrk-0001",
+  "thread": "ask-0001",
+  "subject": null,
+  "created_at": "2026-01-01T09:04:00Z",
+  "handled": false,
+  "handled_at": null,
+  "auto": false,
+  "outcome": null,
+  "body": "ANSWER D-1 = 2",
+  "task": "task-0001"
+}

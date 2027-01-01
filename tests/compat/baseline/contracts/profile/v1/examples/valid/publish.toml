@@ -1,0 +1,25 @@
+version = 1
+
+[paths]
+authoring_rules = ["docs/issue-rules.md"]
+
+[tracker]
+kind = "github"
+repo = "example/todo"
+public_forbidden = ['local-[0-9]+']
+public_allow = ["local-0"]
+
+[tracker.github]
+assignees = ["@me"]
+spec_labels = false
+
+[tracker.github.project]
+owner = "example"
+number = 1
+field = "Status"
+
+[tracker.github.project.map]
+open = "Todo"
+in_progress = "In Progress"
+done = "Done"
+closed = "Cancelled"
